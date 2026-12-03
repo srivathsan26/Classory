@@ -1,0 +1,6 @@
+{
+  "name": "Classory",
+  "description": "One Classroom, Millions of Stories. White-label school learning ecosystem by Incrix Techlutions LLP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,206 @@
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Bell, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import type { DeepAnalyticsData } from '../shared/types';
+
+export const AnalyticsPage: React.FC = () => {
+  const { apiFetch } = useAuth();
+  const [data, setData] = useState<DeepAnalyticsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+
+  const loadDeep = async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch<DeepAnalyticsData>('/api/analytics/deep');
+      setData(res);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDeep().catch(() => {});
+  }, []);
+
+  const handleReteachAlert = async (studentId: string, studentName: string, chapter: string) => {
+    setSendingId(studentId);
+    try {
+      const updated = await apiFetch<DeepAnalyticsData>('/api/analytics/reteach-alert', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId,
+          studentName,
+          chapter,
+          message: `Remedial 15-min check-in scheduled for ${chapter}`,
+        }),
+      });
+      setData(updated);
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-4">
+        <div className="h-24 rounded-2xl bg-white border border-[var(--grey-border)]" />
+        <div className="h-56 rounded-2xl bg-white border border-[var(--grey-border)]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="eyebrow text-[var(--teal-900)]">Analytics &amp; Early Warning</p>
+        <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Chapter mastery, struggling students &amp; exam integrity</h1>
+      </div>
+
+      {/* 4 Summary KPI Cards */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="classory-card p-5">
+          <div className="text-xs font-medium text-[var(--grey-text)]">Overall mastery</div>
+          <div className="mt-1 text-3xl font-bold text-[var(--teal-900)] tabular-nums">
+            {data?.summary.overallMasteryPercent ?? 0}%
+          </div>
+        </div>
+        <div className="rounded-2xl bg-[var(--red-50)] border border-[var(--red)]/15 p-5">
+          <div className="text-xs font-medium text-[var(--red)]">Early-warning students</div>
+          <div className="mt-1 text-3xl font-bold text-[var(--red)] tabular-nums">
+            {data?.summary.earlyWarningStudents ?? 0}
+          </div>
+        </div>
+        <div className="classory-card p-5">
+          <div className="text-xs font-medium text-[var(--grey-text)]">Exams completed</div>
+          <div className="mt-1 text-3xl font-bold text-[var(--ink)] tabular-nums">
+            {data?.summary.examsCompleted ?? 0}
+          </div>
+        </div>
+        <div className="classory-card p-5">
+          <div className="text-xs font-medium text-[var(--grey-text)]">Avg exam integrity</div>
+          <div className="mt-1 text-3xl font-bold text-[var(--teal-500)] tabular-nums">
+            {data?.summary.avgIntegrityScore ?? 100}%
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Chapter Mastery Breakdown */}
+        <div className="lg:col-span-6 classory-card p-6 space-y-4">
+          <h2 className="text-base font-bold">Subject &times; Chapter mastery</h2>
+          <div className="space-y-3.5">
+            {(data?.chapterHeatmap ?? []).map((item) => (
+              <div key={`${item.classLabel}-${item.chapter}`}>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">
+                    {item.classLabel} · {item.subject} · {item.chapter}{' '}
+                    {item.flagged && <strong className="text-[var(--red)]">· reteach</strong>}
+                  </span>
+                  <span className={`font-bold tabular-nums ${item.flagged ? 'text-[var(--red)]' : 'text-[var(--teal-900)]'}`}>
+                    {item.masteryPercent}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2.5 w-full rounded-full bg-[var(--grey-50)] overflow-hidden">
+                  <div
+                    className="h-2.5 rounded-full"
+                    style={{
+                      width: `${item.masteryPercent}%`,
+                      backgroundColor: item.flagged ? 'var(--red)' : 'var(--teal-500)',
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Early-Warning Students */}
+        <div className="lg:col-span-6 classory-card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold">Early-warning flags</h2>
+            <span className="text-xs text-[var(--grey-text)]">Students below 60% or inactive</span>
+          </div>
+
+          <div className="space-y-3">
+            {(data?.earlyWarningList ?? []).map((stu) => (
+              <div
+                key={stu.studentId}
+                className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)]/50 p-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-bold">
+                    <AlertTriangle className="h-4 w-4 text-[var(--red)]" />
+                    <span>
+                      {stu.studentName} · {stu.classLabel}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-[var(--grey-text)]">
+                    Avg <strong className="text-[var(--red)]">{stu.avgPercent}%</strong> · Weakest:{' '}
+                    {stu.weakestChapter} · {stu.missedPracticeDays} days missed
+                  </div>
+                </div>
+
+                {stu.alertSent ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-50)] px-3 py-2 text-xs font-bold text-[var(--teal-900)]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Alert scheduled
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={sendingId === stu.studentId}
+                    onClick={() => handleReteachAlert(stu.studentId, stu.studentName, stu.weakestChapter)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                    {sendingId === stu.studentId ? 'Sending…' : 'Send reteach alert'}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Exam Integrity & Section Score Table */}
+      <div className="classory-card p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+          <h2 className="text-base font-bold">Exam submissions &amp; integrity log</h2>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--grey-border)] text-xs text-[var(--grey-text)]">
+                <th className="py-2.5 pr-4 font-semibold">Student</th>
+                <th className="py-2.5 pr-4 font-semibold">Exam</th>
+                <th className="py-2.5 pr-4 font-semibold">Score</th>
+                <th className="py-2.5 pr-4 font-semibold">Tab switches</th>
+                <th className="py-2.5 font-semibold">Submitted</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--grey-border)] text-xs">
+              {(data?.recentExamAttempts ?? []).map((att) => (
+                <tr key={att.id}>
+                  <td className="py-3 pr-4 font-semibold">{att.studentName}</td>
+                  <td className="py-3 pr-4 text-[var(--grey-text)]">{att.testTitle}</td>
+                  <td className="py-3 pr-4 font-bold text-[var(--teal-900)] tabular-nums">
+                    {att.score}/{att.maxScore} ({att.percentage}%)
+                  </td>
+                  <td className="py-3 pr-4 tabular-nums">
+                    <span className={att.tabSwitches > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--teal-900)]'}>
+                      {att.tabSwitches === 0 ? '0 (Clean)' : `${att.tabSwitches} flagged`}
+                    </span>
+                  </td>
+                  <td className="py-3 text-[var(--grey-text)]">{new Date(att.submittedAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
