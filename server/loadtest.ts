@@ -7,13 +7,34 @@ process.env.SUPPRESS_REQUEST_LOGS = '1';
 
 import { app } from '../server.ts';
 import { db, pool } from '../src/db/index.ts';
-import { examAttempts, examDrafts, gamificationStats, users } from '../src/db/schema.ts';
+import {
+  classroomPosts,
+  codingProblems,
+  courses,
+  driveFolders,
+  examAttempts,
+  examDrafts,
+  lessons,
+  questions,
+  tenants,
+  tests,
+  users,
+} from '../src/db/schema.ts';
 import { signSessionToken } from './auth.ts';
 import { hashPassword } from './db.ts';
-import { ensureSeeded } from './migrate_seed.ts';
+import {
+  DEFAULT_PRIVACY_POLICY,
+  DEFAULT_TERMS_TEXT,
+  ensureSeeded,
+  seedStarterWorkspaceForSchool,
+} from './migrate_seed.ts';
 
 const STUDENT_COUNT = 500;
 const RUN_TAG = `lt_${crypto.randomUUID().slice(0, 6)}`;
+const LT_TENANT_ID = `tenant_${RUN_TAG}`;
+const ltSuffix = LT_TENANT_ID.replace(/[^a-z0-9]/gi, '').slice(-8);
+const LT_TEST_ID = `test_diag_${ltSuffix}`;
+const LT_QUESTION_ID = `q_che_${ltSuffix}`;
 
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
@@ -31,17 +52,47 @@ async function main() {
   const baseUrl = addr && typeof addr !== 'string' ? `http://127.0.0.1:${addr.port}` : 'http://127.0.0.1:8080';
 
   const now = new Date().toISOString();
+  await db.insert(tenants).values({
+    id: LT_TENANT_ID,
+    name: `Load Test Academy ${RUN_TAG}`,
+    shortName: 'Load Academy',
+    subdomain: `load-${RUN_TAG}.classory.app`,
+    logoUrl: '',
+    primaryColor: '#1A6560',
+    accentColor: '#2BA89A',
+    coralColor: '#F4A582',
+    hideClassoryBranding: false,
+    aiEnabled: true,
+    plan: 'enterprise_premium',
+    allowSelfSignup: true,
+    proctoringEnabled: false,
+    proctoringRetentionDays: 30,
+    codeLoopEnabled: true,
+    groupId: '',
+    branchName: 'Main',
+    isDemo: false,
+    privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+    termsOfServiceText: DEFAULT_TERMS_TEXT,
+    policyVersion: '2026.1',
+    createdAt: now,
+  });
+
+  await seedStarterWorkspaceForSchool({
+    tenantId: LT_TENANT_ID,
+    schoolName: `Load Test Academy ${RUN_TAG}`,
+    adminName: 'Load Admin',
+  });
+
   const passwordHash = hashPassword('LoadTestPass#2026');
   const studentRows: Array<typeof users.$inferInsert> = [];
-  const gamRows: Array<typeof gamificationStats.$inferInsert> = [];
   const tokens: Array<{ userId: string; token: string }> = [];
 
   for (let i = 0; i < STUDENT_COUNT; i++) {
     const userId = `u_${RUN_TAG}_${i}`;
-    const email = `${RUN_TAG}.${i}@stmarys.in`;
+    const email = `${RUN_TAG}.${i}@loadtest.edu`;
     studentRows.push({
       id: userId,
-      tenantId: 'tenant_st_marys',
+      tenantId: LT_TENANT_ID,
       name: `Load Student ${i}`,
       email,
       phone: '',
@@ -54,21 +105,12 @@ async function main() {
       sessionVersion: 1,
       createdAt: now,
     });
-    gamRows.push({
-      id: `gam_${RUN_TAG}_${i}`,
-      tenantId: 'tenant_st_marys',
-      userId,
-      xp: 0,
-      gamesWon: 0,
-      trophiesJson: '[]',
-      updatedAt: now,
-    });
     tokens.push({
       userId,
       token: signSessionToken(
         {
           id: userId,
-          tenantId: 'tenant_st_marys',
+          tenantId: LT_TENANT_ID,
           name: `Load Student ${i}`,
           email,
           phone: '',
@@ -85,7 +127,6 @@ async function main() {
   let errorCount = 0;
   try {
     await db.insert(users).values(studentRows);
-    await db.insert(gamificationStats).values(gamRows);
 
     const startLatencies: number[] = [];
     const draftLatencies: number[] = [];
@@ -110,11 +151,11 @@ async function main() {
         }
 
         const t1 = performance.now();
-        const draftRes = await fetch(`${baseUrl}/api/exams/test_unit_3_9a/draft`, {
+        const draftRes = await fetch(`${baseUrl}/api/exams/${LT_TEST_ID}/draft`, {
           method: 'PUT',
           headers,
           body: JSON.stringify({
-            answers: { qb_cr_1: 'Thermal decomposition reaction' },
+            answers: { [LT_QUESTION_ID]: 'Thermal decomposition reaction' },
             tabSwitches: 0,
           }),
         });
@@ -125,11 +166,11 @@ async function main() {
         }
 
         const t2 = performance.now();
-        const subRes = await fetch(`${baseUrl}/api/exams/test_unit_3_9a/submit`, {
+        const subRes = await fetch(`${baseUrl}/api/exams/${LT_TEST_ID}/submit`, {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            answers: { qb_cr_1: 'Thermal decomposition reaction' },
+            answers: { [LT_QUESTION_ID]: 'Thermal decomposition reaction' },
             tabSwitches: 0,
             idempotencyKey: `idem_${RUN_TAG}_${userId}_${idx}`,
           }),
@@ -179,9 +220,16 @@ async function main() {
     await Promise.all([
       db.delete(examAttempts).where(inArray(examAttempts.userId, ids)),
       db.delete(examDrafts).where(inArray(examDrafts.userId, ids)),
-      db.delete(gamificationStats).where(inArray(gamificationStats.userId, ids)),
+      db.delete(driveFolders).where(eq(driveFolders.tenantId, LT_TENANT_ID)),
+      db.delete(codingProblems).where(eq(codingProblems.tenantId, LT_TENANT_ID)),
+      db.delete(classroomPosts).where(eq(classroomPosts.tenantId, LT_TENANT_ID)),
+      db.delete(courses).where(eq(courses.tenantId, LT_TENANT_ID)),
+      db.delete(tests).where(eq(tests.tenantId, LT_TENANT_ID)),
+      db.delete(questions).where(eq(questions.tenantId, LT_TENANT_ID)),
+      db.delete(lessons).where(eq(lessons.tenantId, LT_TENANT_ID)),
       db.delete(users).where(like(users.id, `u_${RUN_TAG}_%`)),
     ]);
+    await db.delete(tenants).where(eq(tenants.id, LT_TENANT_ID));
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();
   }

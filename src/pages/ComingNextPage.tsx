@@ -43,8 +43,8 @@ export const ComingNextPage: React.FC = () => {
             These four operational modules are on our upcoming release roadmap. Partnering schools in Kovilpatti and across Tamil Nadu shape the workflows before launch.
           </p>
         </div>
-        <span className="rounded-full bg-[var(--teal-900)] px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white">
-          Roadmap Preview · Non-functional
+        <span className="eyebrow text-[var(--teal-900)]">
+          Roadmap Preview · Upcoming Modules
         </span>
       </div>
 
@@ -54,7 +54,7 @@ export const ComingNextPage: React.FC = () => {
           return (
             <div
               key={mod.title}
-              className="rounded-2xl border border-dashed border-[var(--teal-500)] bg-white p-6 flex flex-col justify-between gap-4"
+              className="classory-card-interactive rounded-2xl border border-dashed border-[var(--teal-500)] bg-white p-6 flex flex-col justify-between gap-4"
             >
               <div className="flex items-start gap-4">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">

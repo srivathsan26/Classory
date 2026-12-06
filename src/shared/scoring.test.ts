@@ -14,7 +14,6 @@ import {
   summarizeBatchWeakAreas,
   validateDriveUpload,
   validateLeadInput,
-  validateSudoku4x4,
 } from './scoring';
 import type { PracticeQuestion, TenantBranding } from './types';
 
@@ -165,31 +164,13 @@ test('computeCourseCompletion tracks progress and certificate eligibility', () =
   assert.equal(complete.eligibleForCertificate, true);
 });
 
-test('validateSudoku4x4 validates valid and invalid 4x4 boards', () => {
-  const valid = [
-    [1, 2, 3, 4],
-    [3, 4, 1, 2],
-    [2, 1, 4, 3],
-    [4, 3, 2, 1],
-  ];
-  assert.equal(validateSudoku4x4(valid), true);
-
-  const invalid = [
-    [1, 2, 3, 4],
-    [1, 4, 3, 2],
-    [2, 1, 4, 3],
-    [4, 3, 2, 1],
-  ];
-  assert.equal(validateSudoku4x4(invalid), false);
-});
-
-test('canAccessFeature gates NEET/JEE behind Premium plan and Proctoring behind opt-in flag', () => {
+test('canAccessFeature gates AI, CodeLoop, and opt-in Proctoring accurately', () => {
   assert.equal(
-    canAccessFeature({ plan: 'enterprise_basic', aiEnabled: true, proctoringEnabled: false, codeLoopEnabled: true }, 'neet_jee'),
+    canAccessFeature({ plan: 'enterprise_basic', aiEnabled: false, proctoringEnabled: false, codeLoopEnabled: true }, 'ai'),
     false
   );
   assert.equal(
-    canAccessFeature({ plan: 'enterprise_premium', aiEnabled: false, proctoringEnabled: false, codeLoopEnabled: true }, 'neet_jee'),
+    canAccessFeature({ plan: 'enterprise_premium', aiEnabled: true, proctoringEnabled: false, codeLoopEnabled: true }, 'ai'),
     true
   );
   assert.equal(
@@ -199,6 +180,10 @@ test('canAccessFeature gates NEET/JEE behind Premium plan and Proctoring behind 
   assert.equal(
     canAccessFeature({ plan: 'enterprise_premium', aiEnabled: true, proctoringEnabled: true, codeLoopEnabled: true }, 'proctoring'),
     true
+  );
+  assert.equal(
+    canAccessFeature({ plan: 'enterprise_basic', aiEnabled: true, proctoringEnabled: false, codeLoopEnabled: false }, 'codeloop'),
+    false
   );
 });
 

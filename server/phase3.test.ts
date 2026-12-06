@@ -1,26 +1,37 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
-import { and, count, eq, like } from 'drizzle-orm';
+import { and, count, eq, inArray, like } from 'drizzle-orm';
 import { db, pool } from '../src/db/index.ts';
 import {
+  classroomPosts,
   clayMessages,
-  competitiveAdoptedTracks,
+  codingProblems,
+  codingSubmissions,
   courseProgress,
   courses,
+  driveFiles,
+  driveFolders,
   examAttempts,
-  gamificationStats,
+  groupLibraryAssets,
+  lessons,
   practiceCompletions,
   questions,
+  schoolGroups,
   studentTransfers,
+  tenants,
   tests,
   users,
 } from '../src/db/schema.ts';
-import { ensureSeeded } from './migrate_seed.ts';
+import {
+  DEFAULT_PRIVACY_POLICY,
+  DEFAULT_TERMS_TEXT,
+  ensureSeeded,
+  seedStarterWorkspaceForSchool,
+} from './migrate_seed.ts';
 import { getTenantById, hashPassword } from './db.ts';
 import {
-  adoptCompetitiveTracksIntoSchool,
   distributeGroupAssetToBranches,
-  getCompetitiveOverview,
   getGroupOverview,
   runCodeLoopSubmission,
   signDriveUrl,
@@ -29,41 +40,148 @@ import {
 } from './db_phase3.ts';
 import { canAccessFeature, validateDriveUpload } from '../src/shared/scoring.ts';
 
-const syntheticStudentId = 'u_phase3_transfer_stu';
+const suffix = crypto.randomUUID().slice(0, 6);
+const grpId = `grp_p3_${suffix}`;
+const mainTenantId = `tenant_p3_main_${suffix}`;
+const branchTenantId = `tenant_p3_branch_${suffix}`;
+const outsideTenantId = `tenant_p3_out_${suffix}`;
+const syntheticStudentId = `u_p3_stu_${suffix}`;
+const allTenantIds = [mainTenantId, branchTenantId, outsideTenantId];
 let createdTransferId: string | null = null;
 
-async function cleanPhase3SyntheticRows() {
+async function cleanPhase3Rows() {
   await Promise.all([
-    db.delete(clayMessages).where(eq(clayMessages.userId, syntheticStudentId)),
-    db.delete(courseProgress).where(eq(courseProgress.userId, syntheticStudentId)),
-    db.delete(gamificationStats).where(eq(gamificationStats.userId, syntheticStudentId)),
-    db.delete(examAttempts).where(eq(examAttempts.userId, syntheticStudentId)),
-    db.delete(practiceCompletions).where(eq(practiceCompletions.userId, syntheticStudentId)),
-    db.delete(users).where(eq(users.id, syntheticStudentId)),
-    db.delete(courses).where(eq(courses.id, 'course_track_jee_tenant_st_marys')),
-    db.delete(questions).where(and(eq(questions.tenantId, 'tenant_st_marys'), like(questions.id, 'qb_imp_%jee%'))),
-    db
-      .delete(competitiveAdoptedTracks)
-      .where(and(eq(competitiveAdoptedTracks.tenantId, 'tenant_st_marys'), eq(competitiveAdoptedTracks.track, 'JEE'))),
-    db.delete(tests).where(like(tests.id, 'grp_test_grp_test_asset_1_%')),
-    db.delete(questions).where(like(questions.id, 'grp_tq_grp_test_asset_1_%')),
-    db.delete(courses).where(like(courses.id, 'grp_course_grp_test_asset_1_%')),
+    db.delete(clayMessages).where(inArray(clayMessages.tenantId, allTenantIds)),
+    db.delete(courseProgress).where(inArray(courseProgress.tenantId, allTenantIds)),
+    db.delete(codingSubmissions).where(inArray(codingSubmissions.tenantId, allTenantIds)),
+    db.delete(examAttempts).where(inArray(examAttempts.tenantId, allTenantIds)),
+    db.delete(practiceCompletions).where(inArray(practiceCompletions.tenantId, allTenantIds)),
+    db.delete(driveFiles).where(inArray(driveFiles.tenantId, allTenantIds)),
+    db.delete(driveFolders).where(inArray(driveFolders.tenantId, allTenantIds)),
+    db.delete(codingProblems).where(inArray(codingProblems.tenantId, allTenantIds)),
+    db.delete(classroomPosts).where(inArray(classroomPosts.tenantId, allTenantIds)),
+    db.delete(courses).where(inArray(courses.tenantId, allTenantIds)),
+    db.delete(tests).where(inArray(tests.tenantId, allTenantIds)),
+    db.delete(questions).where(inArray(questions.tenantId, allTenantIds)),
+    db.delete(lessons).where(inArray(lessons.tenantId, allTenantIds)),
+    db.delete(groupLibraryAssets).where(eq(groupLibraryAssets.groupId, grpId)),
+    db.delete(studentTransfers).where(eq(studentTransfers.groupId, grpId)),
+    db.delete(tests).where(like(tests.id, `grp_test_grp_p3_${suffix}%`)),
+    db.delete(questions).where(like(questions.id, `grp_tq_grp_p3_${suffix}%`)),
+    db.delete(courses).where(like(courses.id, `grp_course_grp_p3_${suffix}%`)),
   ]);
   if (createdTransferId) {
     await db.delete(studentTransfers).where(eq(studentTransfers.id, createdTransferId));
     createdTransferId = null;
   }
+  await db.delete(users).where(inArray(users.tenantId, allTenantIds));
+  await db.delete(tenants).where(inArray(tenants.id, allTenantIds));
+  await db.delete(schoolGroups).where(eq(schoolGroups.id, grpId));
 }
 
 test.before(async () => {
   await ensureSeeded();
-  await cleanPhase3SyntheticRows();
+  await cleanPhase3Rows();
   const now = new Date().toISOString();
+
+  await db.insert(schoolGroups).values({
+    id: grpId,
+    name: `Crestwood Education Trust ${suffix}`,
+    createdAt: now,
+  });
+
+  await db.insert(tenants).values([
+    {
+      id: mainTenantId,
+      name: `Crestwood Main Campus ${suffix}`,
+      shortName: 'Crestwood Main',
+      subdomain: `crestwood-main-${suffix}.classory.app`,
+      logoUrl: '',
+      primaryColor: '#1A6560',
+      accentColor: '#2BA89A',
+      coralColor: '#F4A582',
+      hideClassoryBranding: false,
+      aiEnabled: true,
+      plan: 'enterprise_premium',
+      allowSelfSignup: true,
+      proctoringEnabled: false,
+      proctoringRetentionDays: 30,
+      codeLoopEnabled: true,
+      groupId: grpId,
+      branchName: 'Main Campus',
+      isDemo: false,
+      privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+      termsOfServiceText: DEFAULT_TERMS_TEXT,
+      policyVersion: '2026.1',
+      createdAt: now,
+    },
+    {
+      id: branchTenantId,
+      name: `Crestwood North Campus ${suffix}`,
+      shortName: 'Crestwood North',
+      subdomain: `crestwood-north-${suffix}.classory.app`,
+      logoUrl: '',
+      primaryColor: '#1A6560',
+      accentColor: '#2BA89A',
+      coralColor: '#F4A582',
+      hideClassoryBranding: false,
+      aiEnabled: true,
+      plan: 'enterprise_premium',
+      allowSelfSignup: true,
+      proctoringEnabled: false,
+      proctoringRetentionDays: 30,
+      codeLoopEnabled: true,
+      groupId: grpId,
+      branchName: 'North Campus',
+      isDemo: false,
+      privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+      termsOfServiceText: DEFAULT_TERMS_TEXT,
+      policyVersion: '2026.1',
+      createdAt: now,
+    },
+    {
+      id: outsideTenantId,
+      name: `Standalone Basic School ${suffix}`,
+      shortName: 'Standalone Basic',
+      subdomain: `standalone-basic-${suffix}.classory.app`,
+      logoUrl: '',
+      primaryColor: '#1E40AF',
+      accentColor: '#3B82F6',
+      coralColor: '#F4A582',
+      hideClassoryBranding: false,
+      aiEnabled: false,
+      plan: 'school_basic',
+      allowSelfSignup: true,
+      proctoringEnabled: false,
+      proctoringRetentionDays: 30,
+      codeLoopEnabled: false,
+      groupId: '',
+      branchName: 'Main',
+      isDemo: false,
+      privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+      termsOfServiceText: DEFAULT_TERMS_TEXT,
+      policyVersion: '2026.1',
+      createdAt: now,
+    },
+  ]);
+
+  await seedStarterWorkspaceForSchool({
+    tenantId: mainTenantId,
+    schoolName: `Crestwood Main Campus ${suffix}`,
+    adminName: 'Dr. Meenakshi',
+  });
+  await seedStarterWorkspaceForSchool({
+    tenantId: outsideTenantId,
+    schoolName: `Standalone Basic School ${suffix}`,
+    adminName: 'Ms. Rekha',
+  });
+
+  const mainCourseSuffix = mainTenantId.replace(/[^a-z0-9]/gi, '').slice(-8);
   await db.insert(users).values({
     id: syntheticStudentId,
-    tenantId: 'tenant_st_marys',
+    tenantId: mainTenantId,
     name: 'Test Transfer Student',
-    email: 'transfer.test@stmarys.in',
+    email: `transfer.${suffix}@crestwood.edu`,
     phone: '',
     passwordHash: hashPassword('Phase3Test#2026'),
     role: 'student',
@@ -74,28 +192,19 @@ test.before(async () => {
     sessionVersion: 1,
     createdAt: now,
   });
-  await db.insert(gamificationStats).values({
-    id: 'gam_phase3_stu',
-    tenantId: 'tenant_st_marys',
-    userId: syntheticStudentId,
-    xp: 250,
-    gamesWon: 2,
-    trophiesJson: '[]',
-    updatedAt: now,
-  });
   await db.insert(courseProgress).values({
-    id: 'cp_phase3_stu',
-    tenantId: 'tenant_st_marys',
+    id: `cp_p3_${suffix}`,
+    tenantId: mainTenantId,
     userId: syntheticStudentId,
-    courseId: 'course_seed_sci',
-    completedChaptersJson: '["ch_sci_1"]',
+    courseId: `crs_rob_${mainCourseSuffix}`,
+    completedChaptersJson: JSON.stringify([`ch_rob_1_${mainCourseSuffix}`]),
     certificateIssuedAt: null,
     updatedAt: now,
   });
   await db.insert(clayMessages).values([
     {
-      id: 'clay_p3_1',
-      tenantId: 'tenant_st_marys',
+      id: `clay_p3_1_${suffix}`,
+      tenantId: mainTenantId,
       userId: syntheticStudentId,
       role: 'student',
       text: 'Explain thermal decomposition.',
@@ -103,12 +212,12 @@ test.before(async () => {
       createdAt: now,
     },
     {
-      id: 'clay_p3_2',
-      tenantId: 'tenant_st_marys',
+      id: `clay_p3_2_${suffix}`,
+      tenantId: mainTenantId,
       userId: syntheticStudentId,
       role: 'clay',
       text: 'Calcium carbonate decomposes on heating into CaO and CO2.',
-      sourceLesson: 'Chemical reactions & equations',
+      sourceLesson: 'NCERT Types of Chemical Reactions',
       createdAt: now,
     },
   ]);
@@ -116,74 +225,61 @@ test.before(async () => {
 
 test.after(async () => {
   try {
-    await cleanPhase3SyntheticRows();
+    await cleanPhase3Rows();
   } finally {
     await pool.end();
   }
 });
 
-test('3A & 3E: Premium feature gating isolates Basic schools and keeps proctoring OFF by default', async () => {
-  const lotus = await getTenantById('tenant_lotus');
-  const stMarys = await getTenantById('tenant_st_marys');
-  assert.ok(lotus && stMarys);
+test('3A & 3E: Plan feature gating isolates Basic schools and keeps proctoring OFF by default', async () => {
+  const outsideBasic = await getTenantById(outsideTenantId);
+  const mainPremium = await getTenantById(mainTenantId);
+  assert.ok(outsideBasic && mainPremium);
 
-  assert.equal(canAccessFeature(lotus, 'neet_jee'), false);
-  assert.equal(canAccessFeature(stMarys, 'neet_jee'), true);
+  assert.equal(canAccessFeature(outsideBasic, 'ai'), false);
+  assert.equal(canAccessFeature(outsideBasic, 'codeloop'), false);
+  assert.equal(canAccessFeature(mainPremium, 'ai'), true);
+  assert.equal(canAccessFeature(mainPremium, 'codeloop'), true);
 
   // Proctoring must stay OFF by default for minor safety
-  assert.equal(stMarys.proctoringEnabled, false);
-  assert.equal(lotus.proctoringEnabled, false);
-  assert.equal(canAccessFeature(stMarys, 'proctoring'), false);
-
-  const lotusComp = await getCompetitiveOverview(lotus);
-  assert.equal(lotusComp.premiumActive, false);
-  assert.equal(lotusComp.notes.length, 0);
-  assert.equal(lotusComp.questions.length, 0);
-
-  const stMarysComp = await getCompetitiveOverview(stMarys);
-  assert.equal(stMarysComp.premiumActive, true);
-  assert.ok(stMarysComp.notes.length >= 10);
-  assert.ok(stMarysComp.questions.length >= 120);
-
-  const adopted = await adoptCompetitiveTracksIntoSchool('tenant_st_marys', ['JEE'], 'Dr. Meenakshi');
-  assert.ok(adopted.adoptedTracks.includes('JEE'));
-  assert.ok(adopted.coursesAdded >= 1);
-  assert.ok(adopted.questionsAdded >= 10);
+  assert.equal(mainPremium.proctoringEnabled, false);
+  assert.equal(outsideBasic.proctoringEnabled, false);
+  assert.equal(canAccessFeature(mainPremium, 'proctoring'), false);
 });
 
 test('3B: Group library sharing distributes to selected branches without leaking outside the group', async () => {
-  const beforeLotusRows = await db
+  const beforeOutsideRows = await db
     .select({ c: count() })
     .from(tests)
-    .where(eq(tests.tenantId, 'tenant_lotus'));
-  const beforeLotusTests = Number(beforeLotusRows[0]?.c ?? 0);
+    .where(eq(tests.tenantId, outsideTenantId));
+  const beforeOutsideTests = Number(beforeOutsideRows[0]?.c ?? 0);
 
   const distributed = await distributeGroupAssetToBranches({
-    assetId: 'grp_test_asset_1',
-    groupId: 'grp_st_marys',
+    assetId: `grp_p3_${suffix}_asset_1`,
+    groupId: grpId,
     kind: 'test',
     title: 'Trust Common Unit Test · Optics',
     subject: 'Physics',
     classLabel: 'Class 11',
     summary: 'Ray & wave optics group diagnostic.',
-    branchIds: ['tenant_stmarys_north', 'tenant_stmarys_town', 'tenant_lotus'],
+    branchIds: [branchTenantId, outsideTenantId],
     actorName: 'S. Natarajan (Trust)',
   });
 
-  assert.equal(distributed, 2);
+  assert.equal(distributed, 1);
 
-  const northTestRows = await db
+  const branchTestRows = await db
     .select({ title: tests.title })
     .from(tests)
-    .where(and(eq(tests.tenantId, 'tenant_stmarys_north'), eq(tests.title, 'Trust Common Unit Test · Optics')));
-  assert.ok(northTestRows[0]);
+    .where(and(eq(tests.tenantId, branchTenantId), eq(tests.title, 'Trust Common Unit Test · Optics')));
+  assert.ok(branchTestRows[0]);
 
-  const afterLotusRows = await db
+  const afterOutsideRows = await db
     .select({ c: count() })
     .from(tests)
-    .where(eq(tests.tenantId, 'tenant_lotus'));
-  const afterLotusTests = Number(afterLotusRows[0]?.c ?? 0);
-  assert.equal(afterLotusTests, beforeLotusTests);
+    .where(eq(tests.tenantId, outsideTenantId));
+  const afterOutsideTests = Number(afterOutsideRows[0]?.c ?? 0);
+  assert.equal(afterOutsideTests, beforeOutsideTests);
 });
 
 test('3B: Student branch transfer preserves full academic history and logs audit record', async () => {
@@ -197,37 +293,37 @@ test('3B: Student branch transfer preserves full academic history and logs audit
   assert.ok(beforeClayCount >= 2);
 
   const tr = await transferStudentWithHistory(
-    'grp_st_marys',
+    grpId,
     syntheticStudentId,
-    'tenant_stmarys_north',
+    branchTenantId,
     'S. Natarajan (Trust)'
   );
   createdTransferId = tr.id;
-  assert.equal(tr.fromTenantId, 'tenant_st_marys');
-  assert.equal(tr.toTenantId, 'tenant_stmarys_north');
+  assert.equal(tr.fromTenantId, mainTenantId);
+  assert.equal(tr.toTenantId, branchTenantId);
   assert.ok(tr.preservedRecordsCount > 0);
 
   const movedUsers = await db.select({ tenantId: users.tenantId }).from(users).where(eq(users.id, syntheticStudentId));
-  assert.equal(movedUsers[0]?.tenantId, 'tenant_stmarys_north');
+  assert.equal(movedUsers[0]?.tenantId, branchTenantId);
 
   const migratedProgRows = await db
     .select({ c: count() })
     .from(courseProgress)
-    .where(and(eq(courseProgress.userId, syntheticStudentId), eq(courseProgress.tenantId, 'tenant_stmarys_north')));
+    .where(and(eq(courseProgress.userId, syntheticStudentId), eq(courseProgress.tenantId, branchTenantId)));
   assert.equal(Number(migratedProgRows[0]?.c ?? 0), beforeProgressCount);
 
-  const groupOverview = await getGroupOverview('grp_st_marys');
+  const groupOverview = await getGroupOverview(grpId);
   assert.ok(groupOverview);
-  assert.ok(groupOverview.transfers.some((t) => t.id === tr.id && t.toTenantId === 'tenant_stmarys_north'));
+  assert.ok(groupOverview.transfers.some((t) => t.id === tr.id && t.toTenantId === branchTenantId));
 });
 
 test('3C & 3D: Drive signed URLs and CodeLoop honest unconfigured runner state', async () => {
-  const signed = signDriveUrl('drv_1', 'tenant_st_marys', 120);
+  const signed = signDriveUrl('drv_1', mainTenantId, 120);
   const parsed = new URL(`http://localhost${signed}`);
   const exp = Number(parsed.searchParams.get('exp'));
   const sig = parsed.searchParams.get('sig') || '';
-  assert.equal(verifySignedDriveUrl('drv_1', 'tenant_st_marys', exp, sig), true);
-  assert.equal(verifySignedDriveUrl('drv_1', 'tenant_lotus', exp, sig), false);
+  assert.equal(verifySignedDriveUrl('drv_1', mainTenantId, exp, sig), true);
+  assert.equal(verifySignedDriveUrl('drv_1', outsideTenantId, exp, sig), false);
 
   assert.equal(validateDriveUpload('syllabus.pdf', 'application/pdf', 1024).valid, true);
   assert.equal(validateDriveUpload('payload.exe', 'application/octet-stream', 1024).valid, false);
@@ -235,10 +331,13 @@ test('3C & 3D: Drive signed URLs and CodeLoop honest unconfigured runner state',
   delete process.env.CODELOOP_RUNNER_URL;
   delete process.env.JUDGE0_API_URL;
 
+  const mainCodeSuffix = mainTenantId.replace(/[^a-z0-9]/gi, '').slice(-8);
+  const problemId = `code_py_sum_${mainCodeSuffix}`;
+
   const unconfigured = await runCodeLoopSubmission({
-    tenantId: 'tenant_st_marys',
+    tenantId: mainTenantId,
     userId: syntheticStudentId,
-    problemId: 'code_py_sum',
+    problemId,
     language: 'python',
     code: 'print(12)',
     useMockRunner: false,
@@ -247,9 +346,9 @@ test('3C & 3D: Drive signed URLs and CodeLoop honest unconfigured runner state',
   assert.equal(unconfigured.runnerConfigured, false);
 
   const mocked = await runCodeLoopSubmission({
-    tenantId: 'tenant_st_marys',
+    tenantId: mainTenantId,
     userId: syntheticStudentId,
-    problemId: 'code_py_sum',
+    problemId,
     language: 'python',
     code: 'nums = list(map(int, input().split()))\nprint(sum(x for x in nums if x % 2 == 0))\n',
     useMockRunner: true,

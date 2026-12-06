@@ -5,16 +5,11 @@ import {
   clayMessages,
   codingProblems,
   codingSubmissions,
-  competitiveAdoptedTracks,
-  competitiveAssessments,
-  competitiveNotes,
-  competitiveQuestions,
   courseProgress,
   courses,
   driveFiles,
   driveFolders,
   examAttempts,
-  gamificationStats,
   groupLibraryAssets,
   practiceCompletions,
   proctoringAttempts,
@@ -28,7 +23,6 @@ import {
 import {
   evaluateCodingOutputCases,
   mergeTransferredStudentHistory,
-  summarizeBatchWeakAreas,
 } from '../src/shared/scoring.ts';
 import {
   getDriveStorageBackendLabel,
@@ -41,12 +35,6 @@ import type {
   CodingProblem,
   CodingSubmissionResult,
   CodingTestCase,
-  CompetitiveAssessment,
-  CompetitiveBatchReport,
-  CompetitiveNote,
-  CompetitiveOverviewData,
-  CompetitiveQuestion,
-  CompetitiveTrackId,
   DifficultyLevel,
   DriveFileItem,
   DriveFolder,
@@ -711,15 +699,9 @@ export async function getGroupOverview(groupId: string): Promise<GroupOverviewDa
         .limit(20),
     ]);
 
-    const metricsDefaults: Record<
-      string,
-      { practising: number; avg: number; flagged: number; tests: number; students: number }
-    > = {
-      tenant_st_marys: { practising: 86, avg: 74, flagged: 14, tests: 128, students: 1120 },
-      tenant_stmarys_north: { practising: 81, avg: 70, flagged: 11, tests: 94, students: 680 },
-      tenant_stmarys_town: { practising: 77, avg: 66, flagged: 18, tests: 76, students: 540 },
-      tenant_stmarys_girls: { practising: 91, avg: 79, flagged: 6, tests: 112, students: 790 },
-    };
+    const branchAttempts = branchIds.length
+      ? await db.select().from(examAttempts).where(inArray(examAttempts.tenantId, branchIds))
+      : [];
 
     const testCounts = new Map<string, number>();
     for (const row of allBranchTests) {
@@ -732,17 +714,21 @@ export async function getGroupOverview(groupId: string): Promise<GroupOverviewDa
     }
 
     const branches: GroupBranchMetrics[] = tenantRows.map((t) => {
-      const base = metricsDefaults[t.id] ?? { practising: 80, avg: 71, flagged: 8, tests: 50, students: 450 };
+      const bAtt = branchAttempts.filter((a) => a.tenantId === t.id);
+      const bStuCount = studentCounts.get(t.id) ?? 0;
+      const bActiveCount = new Set(bAtt.map((a) => a.userId)).size;
+      const avg = bAtt.length > 0 ? Math.round(bAtt.reduce((s, a) => s + a.percentage, 0) / bAtt.length) : 0;
+      const flagged = bAtt.filter((a) => a.percentage < 60).length;
       return {
         tenantId: t.id,
         branchName: t.branchName || t.shortName,
         schoolName: t.name,
         subdomain: t.subdomain,
-        practisingPercent: base.practising,
-        avgScorePercent: base.avg,
-        flaggedStudents: base.flagged,
-        testsTaken: base.tests + (testCounts.get(t.id) ?? 0),
-        activeStudents: base.students + Math.max(0, (studentCounts.get(t.id) ?? 0) - 1),
+        practisingPercent: bStuCount > 0 ? Math.round((bActiveCount / bStuCount) * 100) : 0,
+        avgScorePercent: avg,
+        flaggedStudents: flagged,
+        testsTaken: testCounts.get(t.id) ?? 0,
+        activeStudents: bStuCount,
       };
     });
 
@@ -847,7 +833,6 @@ export async function transferStudentWithHistory(
       db.update(examAttempts).set({ tenantId: toTenantId }).where(eq(examAttempts.userId, studentId)),
       db.update(courseProgress).set({ tenantId: toTenantId }).where(eq(courseProgress.userId, studentId)),
       db.update(practiceCompletions).set({ tenantId: toTenantId }).where(eq(practiceCompletions.userId, studentId)),
-      db.update(gamificationStats).set({ tenantId: toTenantId }).where(eq(gamificationStats.userId, studentId)),
       db.update(clayMessages).set({ tenantId: toTenantId }).where(eq(clayMessages.userId, studentId)),
     ]);
 

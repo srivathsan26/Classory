@@ -13,7 +13,7 @@ import {
 
 test('matchSubjectKey normalizes subject aliases into the 4 wireframe classrooms', () => {
   assert.equal(matchSubjectKey('Physics'), 'physics');
-  assert.equal(matchSubjectKey('11 · NEET Physics'), 'physics');
+  assert.equal(matchSubjectKey('11 · Advanced Physics'), 'physics');
   assert.equal(matchSubjectKey('Che'), 'chemistry');
   assert.equal(matchSubjectKey('Science'), 'chemistry');
   assert.equal(matchSubjectKey('Mathematics'), 'maths');

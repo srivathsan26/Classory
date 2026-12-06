@@ -14,11 +14,13 @@ import {
   auditLogs,
   authTokens,
   classroomPosts,
+  codingProblems,
   courses,
-  gamificationStats,
+  driveFolders,
   lessons,
   questions,
   tenants,
+  tests,
   users,
 } from '../src/db/schema.ts';
 import { ensureSeeded } from './migrate_seed.ts';
@@ -69,8 +71,10 @@ test.after(async () => {
       await Promise.all([
         db.delete(auditLogs).where(eq(auditLogs.tenantId, tid)),
         db.delete(authTokens).where(eq(authTokens.tenantId, tid)),
-        db.delete(gamificationStats).where(eq(gamificationStats.tenantId, tid)),
         db.delete(classroomPosts).where(eq(classroomPosts.tenantId, tid)),
+        db.delete(codingProblems).where(eq(codingProblems.tenantId, tid)),
+        db.delete(driveFolders).where(eq(driveFolders.tenantId, tid)),
+        db.delete(tests).where(eq(tests.tenantId, tid)),
         db.delete(lessons).where(eq(lessons.tenantId, tid)),
         db.delete(questions).where(eq(questions.tenantId, tid)),
         db.delete(courses).where(eq(courses.tenantId, tid)),

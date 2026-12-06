@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -7,6 +8,7 @@ import {
   GraduationCap,
   Link2,
   Palette,
+  School,
   Search,
   Trash2,
   Upload,
@@ -334,7 +336,7 @@ export const DirectoryPage: React.FC = () => {
           {isAdmin && (
             <Link
               to="/app/branding"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap"
+              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
             >
               <Palette className="h-3.5 w-3.5 text-[var(--teal-900)]" />
               Branding &amp; Privacy
@@ -342,7 +344,7 @@ export const DirectoryPage: React.FC = () => {
           )}
           <Link
             to="/app"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap"
+            className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0"
           >
             Open School Dashboard
           </Link>
@@ -350,51 +352,67 @@ export const DirectoryPage: React.FC = () => {
       </div>
 
       {isWelcome && tenant && (
-        <div className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-sm font-bold text-[var(--teal-900)]">
-              {tenant.name} is registered and ready
-            </div>
-            <p className="text-xs text-[var(--ink)]">
-              Add your teachers, staff, students, and parents below. Share your dedicated school sign-in link with your team:
-            </p>
-            <div className="text-xs font-mono-tabular text-[var(--teal-900)] break-all">
-              {schoolPortalUrl}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--teal-900)] shadow-xs">
+              <School className="h-5 w-5" />
+            </span>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-[var(--teal-900)]">
+                {tenant.name} is registered and ready
+              </div>
+              <p className="text-xs text-[var(--ink)]">
+                Add your teachers, staff, students, and parents below. Share your dedicated school sign-in link with your team:
+              </p>
+              <div className="text-xs font-mono-tabular text-[var(--teal-900)] break-all">
+                {schoolPortalUrl}
+              </div>
             </div>
           </div>
           <button
             type="button"
             onClick={copyPortalUrl}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--teal-900)]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[var(--teal-900)] hover:bg-[var(--grey-50)] shrink-0 whitespace-nowrap cursor-pointer"
+            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--teal-900)]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[var(--teal-900)] hover:bg-[var(--grey-50)] shrink-0 whitespace-nowrap cursor-pointer"
           >
             <Copy className="h-3.5 w-3.5" />
             {copiedPortalUrl ? 'Copied link' : 'Copy school link'}
           </button>
-        </div>
+        </motion.div>
       )}
 
       {/* 3 Compact Role Counts */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="classory-card p-4 flex items-center justify-between">
+        <div className="classory-card classory-card-interactive p-4 flex items-center justify-between">
           <div>
             <div className="text-xs font-medium text-[var(--grey-text)]">Staff &amp; Leadership</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.staff}</div>
           </div>
-          <Users className="h-5 w-5 text-[var(--teal-900)]" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <Users className="h-5 w-5" />
+          </span>
         </div>
-        <div className="classory-card p-4 flex items-center justify-between">
+        <div className="classory-card classory-card-interactive p-4 flex items-center justify-between">
           <div>
             <div className="text-xs font-medium text-[var(--grey-text)]">Enrolled Students</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.student}</div>
           </div>
-          <GraduationCap className="h-5 w-5 text-[var(--teal-900)]" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <GraduationCap className="h-5 w-5" />
+          </span>
         </div>
-        <div className="classory-card p-4 flex items-center justify-between">
+        <div className="classory-card classory-card-interactive p-4 flex items-center justify-between">
           <div>
             <div className="text-xs font-medium text-[var(--grey-text)]">Linked Parents</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.parent}</div>
           </div>
-          <Link2 className="h-5 w-5 text-[var(--teal-900)]" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <Link2 className="h-5 w-5" />
+          </span>
         </div>
       </div>
 
@@ -426,8 +444,8 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAddMode('staff')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                  addMode === 'staff' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                  addMode === 'staff' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
                 }`}
               >
                 Add staff / teacher
@@ -436,8 +454,8 @@ export const DirectoryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setAddMode('student')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                addMode === 'student' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+              className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                addMode === 'student' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
               }`}
             >
               Add student
@@ -445,8 +463,8 @@ export const DirectoryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setAddMode('parent')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                addMode === 'parent' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+              className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                addMode === 'parent' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
               }`}
             >
               Add / link parent
@@ -455,8 +473,8 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAddMode('csv')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                  addMode === 'csv' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                  addMode === 'csv' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
                 }`}
               >
                 Bulk CSV import
@@ -465,6 +483,14 @@ export const DirectoryPage: React.FC = () => {
           </div>
         </div>
 
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={addMode}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
         {addMode === 'staff' && isAdmin && (
           <form onSubmit={handleAddStaff} className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -560,7 +586,7 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Add staff member
@@ -676,7 +702,7 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Enroll student
@@ -781,7 +807,7 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 Add &amp; link parent
@@ -844,7 +870,7 @@ export const DirectoryPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white cursor-pointer"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Import CSV to school directory
@@ -858,6 +884,8 @@ export const DirectoryPage: React.FC = () => {
             )}
           </form>
         )}
+          </motion.div>
+        </AnimatePresence>
       </section>
 
       {/* Searchable Role-Filtered Directory Table */}
@@ -876,7 +904,7 @@ export const DirectoryPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setRoleFilter(tab.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums whitespace-nowrap cursor-pointer ${
+                className={`classory-btn rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer ${
                   roleFilter === tab.id
                     ? 'bg-[var(--teal-900)] text-white'
                     : 'border border-[var(--grey-border)] bg-white text-[var(--grey-text)] hover:text-[var(--ink)]'

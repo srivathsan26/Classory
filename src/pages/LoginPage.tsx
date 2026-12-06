@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  BookOpenCheck,
   Building2,
   CheckCircle2,
   FileText,
+  GraduationCap,
   KeyRound,
   Lock,
   Palette,
@@ -12,6 +15,7 @@ import {
   ShieldCheck,
   Upload,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { BrandMark, ClassoryLogo } from '../components/BrandMark';
@@ -22,7 +26,7 @@ import {
   normalizeSchoolSubdomain,
   type BoardAffiliation,
 } from '../shared/schoolRegistration';
-import type { PlanTier, UserProfile, UserRole } from '../shared/types';
+import type { PlanTier, UserRole } from '../shared/types';
 
 type AuthMode = 'register-school' | 'login' | 'signup' | 'bootstrap' | 'forgot';
 
@@ -36,11 +40,9 @@ interface LegalDocState {
 export const LoginPage: React.FC = () => {
   const {
     schoolContext,
-    demoMode,
     registerSchool,
     login,
     loginWithGoogle,
-    demoSwitch,
     bootstrapAdmin,
     signup,
     forgotPassword,
@@ -57,7 +59,6 @@ export const LoginPage: React.FC = () => {
     if (q.get('school')) return 'login';
     return schoolContext ? 'login' : 'register-school';
   });
-  const [demoUsers, setDemoUsers] = useState<UserProfile[]>([]);
 
   // School registration fields (shown first on root onboarding)
   const [schoolName, setSchoolName] = useState('');
@@ -128,25 +129,6 @@ export const LoginPage: React.FC = () => {
       setMode('login');
     }
   }, [schoolContext, location.search]);
-
-  useEffect(() => {
-    if (!demoMode || !schoolContext?.isDemo) {
-      setDemoUsers([]);
-      return;
-    }
-    let active = true;
-    fetch(`/api/public/demo-users?tenantId=${encodeURIComponent(schoolContext.id)}`)
-      .then((r) => (r.ok ? r.json() : { users: [] }))
-      .then((data) => {
-        if (active) setDemoUsers(data.users ?? []);
-      })
-      .catch(() => {
-        if (active) setDemoUsers([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [demoMode, schoolContext]);
 
   const handleSchoolNameChange = (value: string) => {
     setSchoolName(value);
@@ -379,20 +361,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleDemoLaunch = async (userId: string) => {
-    if (!schoolContext) return;
-    setError('');
-    setBusy(true);
-    try {
-      await demoSwitch(userId, schoolContext.id);
-      navigate('/app');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not launch demo workspace.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[var(--grey-50)] text-[var(--ink)] flex flex-col">
       <header className="border-b border-[var(--grey-border)] bg-white">
@@ -470,36 +438,11 @@ export const LoginPage: React.FC = () => {
                         setError('');
                         setStatusMsg('');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                      className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                     >
                       Initialize school administrator
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
-                  </div>
-                )}
-
-                {demoMode && schoolContext.isDemo && demoUsers.length > 0 && (
-                  <div className="border-t border-[var(--grey-border)] pt-4 space-y-2.5">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
-                      Isolated Demo Sandbox ({schoolContext.subdomain})
-                    </div>
-                    {demoUsers.map((du) => (
-                      <button
-                        key={du.id}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDemoLaunch(du.id)}
-                        className="w-full flex items-center justify-between rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-left hover:border-[var(--teal-500)] cursor-pointer disabled:opacity-60"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold text-[var(--ink)]">{du.name}</div>
-                          <div className="text-[11px] text-[var(--grey-text)] capitalize">
-                            {du.role} · {du.classLabel}
-                          </div>
-                        </div>
-                        <ArrowRight className="h-3.5 w-3.5 text-[var(--teal-900)]" />
-                      </button>
-                    ))}
                   </div>
                 )}
 
@@ -519,7 +462,10 @@ export const LoginPage: React.FC = () => {
             ) : (
               <>
                 <div>
-                  <p className="eyebrow text-[var(--teal-900)]">Independent School Workspace</p>
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                    <GraduationCap className="h-4 w-4" />
+                    <span>Independent School Workspace</span>
+                  </div>
                   <h1 className="mt-2 text-2xl font-bold tracking-tight">Register your school first</h1>
                   <p className="mt-2 text-sm text-[var(--grey-text)] leading-relaxed">
                     Launch a private, single-school workspace with your own school identity, domain, curriculum classrooms, and minor-privacy controls.
@@ -527,34 +473,34 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 <ol className="space-y-3 border-t border-[var(--grey-border)] pt-4 text-xs">
-                  <li className="flex items-start gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-900)] font-bold text-white tabular-nums">
-                      1
+                  <li className="flex items-start gap-3 rounded-xl p-2 -mx-2 transition-colors hover:bg-[var(--grey-50)]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-900)] text-white shadow-xs">
+                      <School className="h-4 w-4" />
                     </span>
                     <div>
-                      <div className="font-semibold text-[var(--ink)]">School profile &amp; principal setup</div>
+                      <div className="font-semibold text-[var(--ink)]">1. School profile &amp; principal setup</div>
                       <p className="text-[var(--grey-text)] mt-0.5">
                         Configure your school name, board, campus city, custom web address, brand colour, and administrator credentials.
                       </p>
                     </div>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-50)] font-bold text-[var(--teal-900)] tabular-nums">
-                      2
+                  <li className="flex items-start gap-3 rounded-xl p-2 -mx-2 transition-colors hover:bg-[var(--grey-50)]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                      <Users className="h-4 w-4" />
                     </span>
                     <div>
-                      <div className="font-semibold text-[var(--ink)]">Add staff, teachers, students &amp; parents</div>
+                      <div className="font-semibold text-[var(--ink)]">2. Add staff, teachers, students &amp; parents</div>
                       <p className="text-[var(--grey-text)] mt-0.5">
                         Land directly in your School Directory to onboard faculty, classes, students, and linked parents or upload CSV sheets.
                       </p>
                     </div>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-50)] font-bold text-[var(--teal-900)] tabular-nums">
-                      3
+                  <li className="flex items-start gap-3 rounded-xl p-2 -mx-2 transition-colors hover:bg-[var(--grey-50)]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                      <BookOpenCheck className="h-4 w-4" />
                     </span>
                     <div>
-                      <div className="font-semibold text-[var(--ink)]">Classrooms, Clay AI &amp; scheduled exams</div>
+                      <div className="font-semibold text-[var(--ink)]">3. Classrooms, Clay AI &amp; scheduled exams</div>
                       <p className="text-[var(--grey-text)] mt-0.5">
                         Subjects, daily practice quizzes, coding labs, and parent reports stay strictly isolated to your school.
                       </p>
@@ -572,7 +518,7 @@ export const LoginPage: React.FC = () => {
                       setMode('login');
                       setError('');
                     }}
-                    className="rounded-lg border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--teal-900)] hover:border-[var(--teal-500)] whitespace-nowrap cursor-pointer"
+                    className="classory-btn rounded-lg border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--teal-900)] hover:border-[var(--teal-500)] whitespace-nowrap cursor-pointer"
                   >
                     Sign in
                   </button>
@@ -667,6 +613,14 @@ export const LoginPage: React.FC = () => {
             )}
 
             {/* Mode 1 (Default on clean entry): Full School Registration */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={mode}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
             {mode === 'register-school' && (
               <form onSubmit={handleRegisterSchool} className="mt-6 space-y-6">
                 <div>
@@ -964,7 +918,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 px-4 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
+                  className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
                 >
                   <School className="h-4 w-4" />
                   <span>{busy ? 'Creating school workspace…' : 'Create school & add staff / students'}</span>
@@ -980,7 +934,7 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   disabled={busy}
                   onClick={handleGoogleLogin}
-                  className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] transition-colors disabled:opacity-60 cursor-pointer"
+                  className="classory-btn w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] disabled:opacity-60 cursor-pointer"
                 >
                   <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
                     <path
@@ -1092,7 +1046,7 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
+                    className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
                   >
                     <Lock className="h-4 w-4" />
                     {busy ? 'Signing in…' : 'Sign in to school campus'}
@@ -1130,7 +1084,7 @@ export const LoginPage: React.FC = () => {
                       <button
                         type="submit"
                         disabled={busy}
-                        className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                        className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                       >
                         Verify
                       </button>
@@ -1280,7 +1234,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
+                  className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
                 >
                   <UserPlus className="h-4 w-4" />
                   {busy ? 'Creating account…' : 'Create school account'}
@@ -1378,7 +1332,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                  className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   {busy ? 'Initializing…' : 'Create school administrator'}
@@ -1428,7 +1382,7 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white cursor-pointer"
+                    className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white cursor-pointer"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     Send reset token
@@ -1469,13 +1423,15 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-white cursor-pointer"
+                    className="classory-btn w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-white cursor-pointer"
                   >
                     Update password &amp; sign out old sessions
                   </button>
                 </form>
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
 
             <div className="mt-6 flex items-center justify-between gap-2 text-xs text-[var(--grey-text)] border-t border-[var(--grey-border)] pt-4">
               <div className="flex items-center gap-2">
@@ -1494,46 +1450,58 @@ export const LoginPage: React.FC = () => {
         </div>
       </main>
 
-      {showLegalModal && legalDoc && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="legal-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-        >
-          <div className="classory-card max-w-xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-900)]">
-                  Policy Version {legalDoc.policyVersion}
+      <AnimatePresence>
+        {showLegalModal && legalDoc && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="legal-modal-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="classory-card max-w-xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                    Policy Version {legalDoc.policyVersion}
+                  </div>
+                  <h2 id="legal-modal-title" className="text-lg font-bold">
+                    {legalDoc.name} — Privacy &amp; Terms
+                  </h2>
                 </div>
-                <h2 id="legal-modal-title" className="text-lg font-bold">
-                  {legalDoc.name} — Privacy &amp; Terms
-                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowLegalModal(false)}
+                  aria-label="Close legal dialog"
+                  className="classory-btn rounded-lg p-1.5 text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowLegalModal(false)}
-                aria-label="Close legal dialog"
-                className="rounded-lg p-1.5 text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="space-y-3 text-xs leading-relaxed text-[var(--grey-text)]">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--ink)] mb-1">Privacy Policy</h3>
-                <p className="whitespace-pre-line">{legalDoc.privacyPolicyText}</p>
+              <div className="space-y-3 text-xs leading-relaxed text-[var(--grey-text)]">
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--ink)] mb-1">Privacy Policy</h3>
+                  <p className="whitespace-pre-line">{legalDoc.privacyPolicyText}</p>
+                </div>
+                <div className="border-t border-[var(--grey-border)] pt-3">
+                  <h3 className="text-sm font-bold text-[var(--ink)] mb-1">Terms of Service</h3>
+                  <p className="whitespace-pre-line">{legalDoc.termsOfServiceText}</p>
+                </div>
               </div>
-              <div className="border-t border-[var(--grey-border)] pt-3">
-                <h3 className="text-sm font-bold text-[var(--ink)] mb-1">Terms of Service</h3>
-                <p className="whitespace-pre-line">{legalDoc.termsOfServiceText}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

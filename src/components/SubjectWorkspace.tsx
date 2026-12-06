@@ -1,14 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
+  Atom,
   Award,
   BookOpen,
   Bot,
   CheckCircle2,
   ClipboardCheck,
+  Compass,
+  Dna,
   FileText,
+  FlaskConical,
   HelpCircle,
   PenTool,
   RotateCcw,
@@ -21,24 +26,12 @@ import {
   matchSubjectKey,
   splitPyqQuestions,
 } from '../shared/classroomWorkspace';
-import type { MaterialShelf, PyqQuestionLike, SubjectDescriptor } from '../shared/classroomWorkspace';
+import type { MaterialShelf, PyqQuestionLike, SubjectDescriptor, SubjectKey } from '../shared/classroomWorkspace';
 import type { ExamAttemptSummary, LessonNote, PracticeQuestion, PracticeSubmissionResult } from '../shared/types';
-
-interface CompetitiveNoteLite {
-  id: string;
-  track: string;
-  subject: string;
-  chapter: string;
-  title: string;
-  ncertMapping: string;
-  summary: string;
-  content: string;
-}
 
 interface SubjectWorkspaceProps {
   subject: SubjectDescriptor;
   lessons: LessonNote[];
-  competitiveNotes: CompetitiveNoteLite[];
   pyqQuestions: PyqQuestionLike[];
   quizHistory: Array<{ practiceDate: string; chapter: string; score: number; total: number }>;
   examAttempts: ExamAttemptSummary[];
@@ -47,6 +40,13 @@ interface SubjectWorkspaceProps {
   onSubmitDailyQuiz: (selectedIndices: number[]) => Promise<PracticeSubmissionResult>;
   isStaff: boolean;
   onOpenLessonModal: (subjectTitle: string) => void;
+}
+
+function getSubjectIcon(key: SubjectKey) {
+  if (key === 'physics') return Atom;
+  if (key === 'chemistry') return FlaskConical;
+  if (key === 'maths') return Compass;
+  return Dna;
 }
 
 const FALLBACK_WRITING_PROMPTS: Record<string, Array<{ id: string; chapter: string; yearTag: string; prompt: string; answer: string }>> = {
@@ -112,7 +112,6 @@ const PUBLISHER_GUIDES: Record<MaterialShelf, string> = {
 export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
   subject,
   lessons,
-  competitiveNotes,
   pyqQuestions,
   quizHistory,
   examAttempts,
@@ -134,11 +133,13 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
   const [writingDrafts, setWritingDrafts] = useState<Record<string, string>>({});
   const [revealedWritings, setRevealedWritings] = useState<Record<string, boolean>>({});
 
-  // Single-question Quiz Runner state (Page 7 wireframe)
+  // Single-question Quiz Runner state
   const [quizStep, setQuizStep] = useState(0);
   const [quizSelected, setQuizSelected] = useState<Record<number, number>>({});
   const [quizSubmitting, setQuizSubmitting] = useState(false);
   const [quizResult, setQuizResult] = useState<PracticeSubmissionResult | null>(null);
+
+  const SubjectIcon = getSubjectIcon(subject.key);
 
   const openTab = (tab: 'materials' | 'pyq' | 'quiz' | 'grades' | null) => {
     if (!tab) {
@@ -157,7 +158,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
 
   // Filter materials belonging to this subject
   const subjectMaterials = useMemo(() => {
-    const teacherItems = lessons
+    return lessons
       .filter((l) => matchSubjectKey(l.subject) === subject.key)
       .map((l) => ({
         id: l.id,
@@ -167,20 +168,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
         source: `Teacher Note · ${l.teacherName}`,
         content: l.content,
       }));
-
-    const compItems = competitiveNotes
-      .filter((n) => matchSubjectKey(n.subject) === subject.key)
-      .map((n) => ({
-        id: n.id,
-        shelf: categorizeMaterialShelf({ id: n.id, title: n.title, chapter: n.chapter, summary: n.summary }),
-        title: n.title,
-        chapter: n.chapter,
-        source: `${n.track} · ${n.ncertMapping}`,
-        content: `${n.summary}\n\n${n.content}`,
-      }));
-
-    return [...teacherItems, ...compItems];
-  }, [lessons, competitiveNotes, subject.key]);
+  }, [lessons, subject.key]);
 
   const shelfMaterials = useMemo(() => {
     const exact = subjectMaterials.filter((m) => m.shelf === selectedShelf);
@@ -230,7 +218,12 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
 
   // Subject Grades
   const subjectAttempts = useMemo(
-    () => examAttempts.filter((a) => matchSubjectKey(a.testTitle) === subject.key || a.sectionScores.some((s) => matchSubjectKey(s.sectionTitle) === subject.key)),
+    () =>
+      examAttempts.filter(
+        (a) =>
+          matchSubjectKey(a.testTitle) === subject.key ||
+          a.sectionScores.some((s) => matchSubjectKey(s.sectionTitle) === subject.key)
+      ),
     [examAttempts, subject.key]
   );
 
@@ -248,28 +241,28 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
     }
   };
 
-  // Page 3: Subject Hub Landing (Materials, PYQ, Quiz, Grades)
+  // Subject Hub Landing (Materials, PYQ, Quiz, Grades)
   if (!activeTab) {
     const modules = [
       {
         id: 'materials' as const,
         title: 'Materials',
         detail: 'NCERT, OSWAAL, SL Arora & All in ONE',
-        countLabel: `${subjectMaterials.length} notes`,
+        countLabel: `${subjectMaterials.length} ${subjectMaterials.length === 1 ? 'note' : 'notes'}`,
         icon: BookOpen,
       },
       {
         id: 'pyq' as const,
         title: 'PYQ',
         detail: 'Previous year MCQs & written answers',
-        countLabel: `${subjectPyqs.mcqs.length + writingPrompts.length} questions`,
+        countLabel: `${subjectPyqs.mcqs.length + writingPrompts.length} ${subjectPyqs.mcqs.length + writingPrompts.length === 1 ? 'question' : 'questions'}`,
         icon: FileText,
       },
       {
         id: 'quiz' as const,
         title: 'Quiz',
         detail: 'Today’s chapter practice & recent dates',
-        countLabel: `${quizTimeline.length} sessions`,
+        countLabel: `${quizTimeline.length} ${quizTimeline.length === 1 ? 'session' : 'sessions'}`,
         icon: HelpCircle,
       },
       {
@@ -284,24 +277,29 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <Link
-              to="/app/classrooms"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] mb-2"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Classrooms
-            </Link>
-            <h1 className="text-2xl font-bold uppercase tracking-tight sm:text-3xl">
-              {subject.title}
-            </h1>
-            <p className="mt-1 text-sm text-[var(--grey-text)]">{subject.description}</p>
+          <div className="flex items-start gap-3.5">
+            <div className="mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+              <SubjectIcon className="h-6 w-6" />
+            </div>
+            <div>
+              <Link
+                to="/app/classrooms"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] mb-1.5"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Classrooms
+              </Link>
+              <h1 className="text-2xl font-bold uppercase tracking-tight sm:text-3xl">
+                {subject.title}
+              </h1>
+              <p className="mt-1 text-sm text-[var(--grey-text)]">{subject.description}</p>
+            </div>
           </div>
           {isStaff && (
             <button
               type="button"
               onClick={() => onOpenLessonModal(subject.title)}
-              className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
+              className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               Add {subject.shortLabel} note
             </button>
@@ -309,18 +307,21 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {modules.map((mod) => {
+          {modules.map((mod, idx) => {
             const Icon = mod.icon;
             return (
-              <button
+              <motion.button
                 key={mod.id}
                 type="button"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
                 onClick={() => openTab(mod.id)}
-                className="classory-card group p-6 text-left hover:border-[var(--teal-500)] transition-colors cursor-pointer flex items-start justify-between gap-4"
+                className="classory-card classory-card-interactive group p-6 text-left cursor-pointer flex items-start justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)] transition-transform duration-150 group-hover:scale-105">
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="text-lg font-bold text-[var(--ink)]">{mod.title}</span>
@@ -330,8 +331,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     {mod.countLabel}
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] mt-1 shrink-0" />
-              </button>
+                <ArrowRight className="h-4 w-4 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform mt-1 shrink-0" />
+              </motion.button>
             );
           })}
         </div>
@@ -350,9 +351,10 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               setPyqMode(null);
               openTab(null);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
+            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
+            <SubjectIcon className="h-3.5 w-3.5 text-[var(--teal-900)]" />
             {subject.title}
           </button>
           <span className="text-xs text-[var(--grey-text)]">/</span>
@@ -370,7 +372,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 setPyqMode(null);
                 openTab(tab);
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === tab
                   ? 'bg-[var(--teal-900)] text-white'
                   : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
@@ -382,7 +384,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Page 4: Materials (NCERT, OSWAAL, SL Arora, All in ONE) */}
+      {/* Materials (NCERT, OSWAAL, SL Arora, All in ONE) */}
       {activeTab === 'materials' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-2.5">
@@ -397,7 +399,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     setSelectedShelf(shelf);
                     setSelectedMaterialId(null);
                   }}
-                  className={`w-full rounded-2xl border p-4 text-left transition-colors cursor-pointer flex items-center justify-between ${
+                  className={`classory-btn group w-full rounded-2xl border p-4 text-left cursor-pointer flex items-center justify-between ${
                     isSelected
                       ? 'border-[var(--teal-900)] bg-[var(--teal-50)]'
                       : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
@@ -409,69 +411,78 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       {count > 0 ? `${count} chapter note${count > 1 ? 's' : ''}` : 'Reference guide'}
                     </div>
                   </div>
-                  <ArrowRight className={`h-4 w-4 ${isSelected ? 'text-[var(--teal-900)]' : 'text-[var(--grey-text)]'}`} />
+                  <ArrowRight className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 ${isSelected ? 'text-[var(--teal-900)]' : 'text-[var(--grey-text)]'}`} />
                 </button>
               );
             })}
           </div>
 
-          <div className="lg:col-span-8 classory-card p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--grey-border)] pb-4">
-              <div>
-                <div className="text-xs font-semibold text-[var(--teal-900)]">
-                  {subject.title} · {selectedShelf}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${selectedShelf}_${activeMaterial?.id ?? 'none'}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-8 classory-card p-6 space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--grey-border)] pb-4">
+                <div>
+                  <div className="text-xs font-semibold text-[var(--teal-900)]">
+                    {subject.title} · {selectedShelf}
+                  </div>
+                  <h2 className="mt-1 text-lg font-bold">{activeMaterial?.title}</h2>
+                  <div className="mt-1 text-xs text-[var(--grey-text)]">
+                    {activeMaterial?.chapter} · {activeMaterial?.source}
+                  </div>
                 </div>
-                <h2 className="mt-1 text-lg font-bold">{activeMaterial?.title}</h2>
-                <div className="mt-1 text-xs text-[var(--grey-text)]">
-                  {activeMaterial?.chapter} · {activeMaterial?.source}
+                <Link
+                  to={`/app/clay?topic=${encodeURIComponent(activeMaterial?.chapter || subject.title)}`}
+                  className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  Ask Clay AI
+                </Link>
+              </div>
+
+              {shelfMaterials.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {shelfMaterials.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedMaterialId(m.id)}
+                      className={`classory-btn rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                        activeMaterial?.id === m.id
+                          ? 'border-[var(--teal-900)] bg-[var(--teal-50)] text-[var(--teal-900)]'
+                          : 'border-[var(--grey-border)] bg-white text-[var(--grey-text)]'
+                      }`}
+                    >
+                      {m.title}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <Link
-                to={`/app/clay?topic=${encodeURIComponent(activeMaterial?.chapter || subject.title)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
-              >
-                <Bot className="h-3.5 w-3.5" />
-                Ask Clay AI
-              </Link>
-            </div>
+              )}
 
-            {shelfMaterials.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {shelfMaterials.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedMaterialId(m.id)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      activeMaterial?.id === m.id
-                        ? 'border-[var(--teal-900)] bg-[var(--teal-50)] text-[var(--teal-900)]'
-                        : 'border-[var(--grey-border)] bg-white text-[var(--grey-text)]'
-                    }`}
-                  >
-                    {m.title}
-                  </button>
-                ))}
+              <div className="whitespace-pre-line text-sm leading-relaxed text-[var(--ink)]">
+                {activeMaterial?.content}
               </div>
-            )}
-
-            <div className="whitespace-pre-line text-sm leading-relaxed text-[var(--ink)]">
-              {activeMaterial?.content}
-            </div>
-          </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       )}
 
-      {/* Page 5: PYQs (MCQs vs Writings) */}
+      {/* PYQs (MCQs vs Writings) */}
       {activeTab === 'pyq' && !pyqMode && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setPyqMode('mcqs')}
-            className="classory-card group p-7 text-left hover:border-[var(--teal-500)] transition-colors cursor-pointer flex items-center justify-between gap-4"
+            className="classory-card classory-card-interactive group p-7 text-left cursor-pointer flex items-center justify-between gap-4"
           >
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)] transition-transform duration-150 group-hover:scale-105">
                   <ClipboardCheck className="h-5 w-5" />
                 </span>
                 <span className="text-xl font-bold">MCQs</span>
@@ -483,17 +494,17 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 {subjectPyqs.mcqs.length} questions available
               </div>
             </div>
-            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)]" />
+            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform" />
           </button>
 
           <button
             type="button"
             onClick={() => setPyqMode('writings')}
-            className="classory-card group p-7 text-left hover:border-[var(--teal-500)] transition-colors cursor-pointer flex items-center justify-between gap-4"
+            className="classory-card classory-card-interactive group p-7 text-left cursor-pointer flex items-center justify-between gap-4"
           >
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--peach-50)] text-[var(--ink)]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--peach-50)] text-[var(--ink)] transition-transform duration-150 group-hover:scale-105">
                   <PenTool className="h-5 w-5" />
                 </span>
                 <span className="text-xl font-bold">Writings</span>
@@ -505,7 +516,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 {writingPrompts.length} prompts available
               </div>
             </div>
-            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)]" />
+            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
       )}
@@ -547,9 +558,10 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     {q.options.map((opt) => {
                       const active = chosen === opt;
                       return (
-                        <button
+                        <motion.button
                           key={opt}
                           type="button"
+                          whileTap={{ scale: 0.985 }}
                           onClick={() => setPyqAnswers((prev) => ({ ...prev, [q.id]: opt }))}
                           className={`rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer flex items-center gap-2.5 ${
                             active
@@ -565,7 +577,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                             {active && <span className="h-2 w-2 rounded-full bg-[var(--teal-900)]" />}
                           </span>
                           <span>{opt}</span>
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>
@@ -574,13 +586,13 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       type="button"
                       disabled={!chosen}
                       onClick={() => setPyqChecked((prev) => ({ ...prev, [q.id]: true }))}
-                      className="rounded-xl bg-[var(--teal-900)] px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+                      className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
                     >
                       Check answer
                     </button>
                     {checked && (
                       <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold animate-classory-enter ${
                           isCorrect ? 'text-[var(--teal-900)]' : 'text-[var(--red)]'
                         }`}
                       >
@@ -590,7 +602,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     )}
                   </div>
                   {checked && q.explanation && (
-                    <div className="rounded-xl bg-[var(--grey-50)] p-3 text-xs text-[var(--grey-text)]">
+                    <div className="rounded-xl bg-[var(--grey-50)] p-3 text-xs text-[var(--grey-text)] animate-classory-enter">
                       {q.explanation}
                     </div>
                   )}
@@ -636,7 +648,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setRevealedWritings((prev) => ({ ...prev, [w.id]: !prev[w.id] }))}
-                  className="rounded-xl border border-[var(--grey-border)] bg-white px-4 py-1.5 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
+                  className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-4 py-1.5 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
                 >
                   {revealedWritings[w.id] ? 'Hide marking guide' : 'Reveal marking guide'}
                 </button>
@@ -648,7 +660,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 </Link>
               </div>
               {revealedWritings[w.id] && (
-                <div className="rounded-xl bg-[var(--teal-50)] p-3.5 text-xs leading-relaxed text-[var(--ink)]">
+                <div className="rounded-xl bg-[var(--teal-50)] p-3.5 text-xs leading-relaxed text-[var(--ink)] animate-classory-enter">
                   <strong className="text-[var(--teal-900)]">Model points:</strong> {w.answer}
                 </div>
               )}
@@ -657,7 +669,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Pages 6 & 7: Quiz List -> Today's Single-Question Runner */}
+      {/* Quiz List -> Today's Single-Question Runner */}
       {activeTab === 'quiz' && !activeQuizId && (
         <div className="space-y-3 max-w-2xl">
           <div className="text-xs text-[var(--grey-text)]">
@@ -668,7 +680,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               key={session.id}
               type="button"
               onClick={() => openQuizSession(session.id)}
-              className={`w-full rounded-2xl border p-5 text-left transition-colors cursor-pointer flex items-center justify-between gap-4 ${
+              className={`classory-card-interactive group w-full rounded-2xl border p-5 text-left cursor-pointer flex items-center justify-between gap-4 ${
                 session.isToday
                   ? 'border-[var(--teal-900)] bg-white hover:bg-[var(--teal-50)]/40'
                   : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
@@ -687,8 +699,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     {session.scoreLabel}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--grey-text)]">
-                    Start <ArrowRight className="h-3.5 w-3.5" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--grey-text)] group-hover:text-[var(--teal-900)]">
+                    Start <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 )}
               </div>
@@ -723,8 +735,19 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
             )}
           </div>
 
+          {!quizResult && dailyQuestions.length > 0 && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--grey-50)]">
+              <motion.div
+                className="h-full w-full origin-left bg-[var(--teal-900)]"
+                initial={false}
+                animate={{ scaleX: (quizStep + 1) / dailyQuestions.length }}
+                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              />
+            </div>
+          )}
+
           {quizResult ? (
-            <div className="space-y-5">
+            <div className="space-y-5 animate-classory-enter">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-2xl font-bold tabular-nums">
@@ -737,7 +760,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => openQuizSession(activeQuizId)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
+                  className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Retry quiz
@@ -763,45 +786,55 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
             </div>
           ) : dailyQuestions[quizStep] ? (
             <div className="space-y-6">
-              <fieldset className="space-y-4">
-                <legend className="text-base font-semibold leading-relaxed text-[var(--ink)]">
-                  {quizStep + 1}. {dailyQuestions[quizStep].prompt}
-                </legend>
-                <div className="h-px bg-[var(--grey-border)]" />
-                <div className="space-y-2.5">
-                  {dailyQuestions[quizStep].options.map((opt, optIdx) => {
-                    const selected = quizSelected[quizStep] === optIdx;
-                    return (
-                      <button
-                        key={optIdx}
-                        type="button"
-                        onClick={() => setQuizSelected((prev) => ({ ...prev, [quizStep]: optIdx }))}
-                        className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition-colors cursor-pointer flex items-center gap-3 ${
-                          selected
-                            ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
-                            : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
-                        }`}
-                      >
-                        <span
-                          className={`h-4 w-4 rounded-full border shrink-0 flex items-center justify-center ${
-                            selected ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+              <AnimatePresence mode="wait">
+                <motion.fieldset
+                  key={dailyQuestions[quizStep].id}
+                  initial={{ opacity: 0, x: 10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -10 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-4"
+                >
+                  <legend className="text-base font-semibold leading-relaxed text-[var(--ink)]">
+                    {quizStep + 1}. {dailyQuestions[quizStep].prompt}
+                  </legend>
+                  <div className="h-px bg-[var(--grey-border)]" />
+                  <div className="space-y-2.5">
+                    {dailyQuestions[quizStep].options.map((opt, optIdx) => {
+                      const selected = quizSelected[quizStep] === optIdx;
+                      return (
+                        <motion.button
+                          key={optIdx}
+                          type="button"
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setQuizSelected((prev) => ({ ...prev, [quizStep]: optIdx }))}
+                          className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition-colors cursor-pointer flex items-center gap-3 ${
+                            selected
+                              ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
+                              : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
                           }`}
                         >
-                          {selected && <span className="h-2.5 w-2.5 rounded-full bg-[var(--teal-900)]" />}
-                        </span>
-                        <span>{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                          <span
+                            className={`h-4 w-4 rounded-full border shrink-0 flex items-center justify-center ${
+                              selected ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+                            }`}
+                          >
+                            {selected && <span className="h-2.5 w-2.5 rounded-full bg-[var(--teal-900)]" />}
+                          </span>
+                          <span>{opt}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                </motion.fieldset>
+              </AnimatePresence>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--grey-border)]">
                 <button
                   type="button"
                   disabled={quizStep === 0}
                   onClick={() => setQuizStep((s) => Math.max(0, s - 1))}
-                  className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--grey-text)] disabled:opacity-40 cursor-pointer"
+                  className="classory-btn rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--grey-text)] disabled:opacity-40 cursor-pointer"
                 >
                   Previous
                 </button>
@@ -813,7 +846,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       type="button"
                       aria-label={`Jump to question ${idx + 1}`}
                       onClick={() => setQuizStep(idx)}
-                      className={`h-6 w-6 rounded-full text-[11px] font-semibold tabular-nums cursor-pointer ${
+                      className={`classory-btn h-6 w-6 rounded-full text-[11px] font-semibold tabular-nums cursor-pointer ${
                         idx === quizStep
                           ? 'bg-[var(--teal-900)] text-white'
                           : typeof quizSelected[idx] === 'number'
@@ -830,7 +863,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => setQuizStep((s) => Math.min(dailyQuestions.length - 1, s + 1))}
-                    className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                    className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                   >
                     Next question
                   </button>
@@ -839,7 +872,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     type="button"
                     disabled={quizSubmitting || Object.keys(quizSelected).length === 0}
                     onClick={handleQuizSubmit}
-                    className="rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+                    className="classory-btn rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
                   >
                     {quizSubmitting ? 'Grading…' : 'Submit quiz'}
                   </button>
@@ -865,13 +898,13 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => openQuizSession('today')}
-                  className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                  className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
                   Open Today&apos;s Quiz
                 </button>
                 <Link
                   to="/app/exams"
-                  className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold"
+                  className="classory-btn rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold"
                 >
                   Go to Exams
                 </Link>
@@ -890,7 +923,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 </thead>
                 <tbody className="divide-y divide-[var(--grey-border)] tabular-nums">
                   {subjectAttempts.map((a) => (
-                    <tr key={a.id}>
+                    <tr key={a.id} className="hover:bg-[var(--grey-50)]/60">
                       <td className="px-5 py-3 font-medium text-[var(--ink)]">{a.testTitle}</td>
                       <td className="px-5 py-3 text-right">
                         {a.score} / {a.maxScore}
@@ -904,7 +937,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     </tr>
                   ))}
                   {quizHistory.map((q, idx) => (
-                    <tr key={`${q.practiceDate}_${idx}`}>
+                    <tr key={`${q.practiceDate}_${idx}`} className="hover:bg-[var(--grey-50)]/60">
                       <td className="px-5 py-3 font-medium text-[var(--ink)]">Daily Quiz · {q.chapter}</td>
                       <td className="px-5 py-3 text-right">
                         {q.score} / {q.total}

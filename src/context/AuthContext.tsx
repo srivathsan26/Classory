@@ -35,7 +35,6 @@ interface AuthContextValue {
   tenant: TenantBranding | null;
   token: string | null;
   loading: boolean;
-  demoMode: boolean;
   schoolContext: PublicTenantItem | null;
   apiFetch: <T>(url: string, init?: RequestInit) => Promise<T>;
   registerSchool: (payload: SchoolRegistrationInput) => Promise<{ user: UserProfile; tenant: TenantBranding }>;
@@ -46,7 +45,6 @@ interface AuthContextValue {
     schoolSubdomain?: string
   ) => Promise<UserProfile>;
   loginWithGoogle: (tenantId?: string, schoolSubdomain?: string) => Promise<UserProfile>;
-  demoSwitch: (userId: string, tenantId: string) => Promise<UserProfile>;
   bootstrapAdmin: (payload: {
     tenantId: string;
     name: string;
@@ -101,7 +99,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tenant, setTenant] = useState<TenantBranding | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
   const [schoolContext, setSchoolContext] = useState<PublicTenantItem | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -152,7 +149,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         fetch(ctxUrl).then((r) => r.json()),
       ]);
 
-      setDemoMode(Boolean(ctxRes.demoMode));
       setSchoolContext(ctxRes.resolved && ctxRes.school ? (ctxRes.school as PublicTenantItem) : null);
 
       if (meRes.authenticated && meRes.user) {
@@ -226,23 +222,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error || 'Google sign-in failed.');
-    }
-    setUser(data.user);
-    setTenant(data.tenant);
-    setToken(data.token);
-    return data.user as UserProfile;
-  }, []);
-
-  const demoSwitch = useCallback(async (userId: string, tenantId: string) => {
-    const res = await fetch('/api/auth/demo-switch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ userId, tenantId }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Demo mode is unavailable.');
     }
     setUser(data.user);
     setTenant(data.tenant);
@@ -395,13 +374,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         tenant,
         token,
         loading,
-        demoMode,
         schoolContext,
         apiFetch,
         registerSchool,
         login,
         loginWithGoogle,
-        demoSwitch,
         bootstrapAdmin,
         signup,
         verifyEmail,

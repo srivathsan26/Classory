@@ -24,7 +24,6 @@ export interface TenantBranding {
   codeLoopEnabled?: boolean;
   groupId?: string;
   branchName?: string;
-  isDemo?: boolean;
   privacyPolicyText?: string;
   termsOfServiceText?: string;
   policyVersion?: string;
@@ -174,13 +173,11 @@ export interface LearningPathItem {
   earned: boolean;
 }
 
-export interface GamificationOverview {
-  xp: number;
+export interface StudentStandingOverview {
+  points: number;
   streakDays: number;
-  gamesWon: number;
   rank: number;
-  trophies: Array<{ id: string; title: string; description: string; earned: boolean }>;
-  leaderboard: Array<{ userId: string; name: string; classLabel: string; xp: number; streakDays: number }>;
+  leaderboard: Array<{ userId: string; name: string; classLabel: string; points: number; streakDays: number }>;
 }
 
 export interface DeepAnalyticsData {
@@ -322,70 +319,6 @@ export interface DemoLeadInput {
   email: string;
   planInterest: PlanTier;
   notes?: string;
-}
-
-// Phase 3A: NEET & JEE Content Library
-export type CompetitiveTrackId = 'NEET' | 'JEE';
-
-export interface CompetitiveNote {
-  id: string;
-  track: CompetitiveTrackId;
-  subject: string;
-  chapter: string;
-  classLabel: string;
-  title: string;
-  ncertMapping: string;
-  summary: string;
-  content: string;
-  isSample: boolean;
-  updatedBy: string;
-}
-
-export interface CompetitiveQuestion {
-  id: string;
-  track: CompetitiveTrackId;
-  subject: string;
-  chapter: string;
-  classLabel: string;
-  difficulty: DifficultyLevel;
-  yearTag: string;
-  prompt: string;
-  options: string[];
-  correctAnswer: string;
-  solution: string;
-  isSample: boolean;
-}
-
-export interface CompetitiveAssessment {
-  id: string;
-  track: CompetitiveTrackId;
-  kind: 'chapter_test' | 'unit_test' | 'full_mock';
-  title: string;
-  patternLabel: string;
-  durationMinutes: number;
-  maxMarks: number;
-  scheduleTag: string;
-  questionCount: number;
-  isSample: boolean;
-  questions: CompetitiveQuestion[];
-}
-
-export interface CompetitiveBatchReport {
-  track: CompetitiveTrackId;
-  batchTitle: string;
-  studentCount: number;
-  avgScorePercent: number;
-  weakestChapters: Array<{ chapter: string; subject: string; avgPercent: number; studentsBelow: number }>;
-  studentWeaknesses: Array<{ studentName: string; avgPercent: number; weakChapters: string[] }>;
-}
-
-export interface CompetitiveOverviewData {
-  premiumActive: boolean;
-  adoptedTracks: CompetitiveTrackId[];
-  notes: CompetitiveNote[];
-  questions: CompetitiveQuestion[];
-  assessments: CompetitiveAssessment[];
-  batchReports: CompetitiveBatchReport[];
 }
 
 // Phase 3B: Multi-Campus Group Library & Student Transfer

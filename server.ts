@@ -12,8 +12,6 @@ import {
   classroomPosts,
   clayMessages,
   codingProblems,
-  competitiveNotes,
-  competitiveQuestions,
   courseProgress,
   courses,
   demoLeads,
@@ -21,7 +19,6 @@ import {
   driveFolders,
   examAttempts,
   examDrafts,
-  gamificationStats,
   gradingSubmissions,
   groupLibraryAssets,
   lessons,
@@ -55,9 +52,7 @@ import {
   getCoursesForTenantUser,
   getDailyPracticeQuestions,
   getDeepAnalytics,
-  getDemoUsersForTenant,
   getExamAttemptsForTenant,
-  getGamificationOverview,
   getGradingReport,
   getLearningPathsForTenantUser,
   getLessonsForTenant,
@@ -65,6 +60,7 @@ import {
   getParentOverview,
   getPrincipalOverview,
   getQuestionsForTenant,
+  getStudentStanding,
   getStudentsForTenant,
   getTenantById,
   getTestByIdForTenant,
@@ -76,12 +72,10 @@ import {
   verifyPassword,
 } from './server/db.ts';
 import {
-  adoptCompetitiveTracksIntoSchool,
   canUseMockRunner,
   distributeGroupAssetToBranches,
   getCodeLoopRunnerStatus,
   getCodingProblemsForTenant,
-  getCompetitiveOverview,
   getDriveContents,
   getGroupOverview,
   getProctoringAttemptsForTenant,
@@ -101,7 +95,6 @@ import {
   DEFAULT_PRIVACY_POLICY,
   DEFAULT_TERMS_TEXT,
   ensureSeeded,
-  isDemoModeEnabled,
   seedStarterWorkspaceForSchool,
 } from './server/migrate_seed.ts';
 import {
@@ -128,16 +121,11 @@ import {
   clayAskSchema,
   codeLoopProblemSchema,
   codeLoopRunSchema,
-  competitiveAdoptSchema,
-  competitiveNoteUpdateSchema,
-  competitiveQuestionCreateSchema,
-  competitiveQuestionUpdateSchema,
   consentSchema,
   courseCompleteChapterSchema,
   courseCreateSchema,
   createMemberSchema,
   csvImportSchema,
-  demoSwitchSchema,
   driveFolderSchema,
   drivePatchSchema,
   driveUploadSchema,
@@ -145,7 +133,6 @@ import {
   examDraftSchema,
   examSubmitSchema,
   forgotPasswordSchema,
-  gamificationWinSchema,
   googleAuthSchema,
   gradingEvaluateSchema,
   groupLibraryCreateSchema,
@@ -188,7 +175,6 @@ import {
 } from './src/shared/schoolRegistration.ts';
 import type {
   CodeLanguage,
-  CompetitiveTrackId,
   CourseChapter,
   CsvImportSummary,
   ExamSettings,
@@ -415,24 +401,20 @@ app.get('/api/public/tenants', async (req: Request, res: Response) => {
         .where(inArray(users.role, ['principal', 'correspondent'])),
     ]);
     const adminsPerTenant = new Set(adminRows.map((r) => r.tenantId));
-    const demoMode = isDemoModeEnabled();
-    const visible = all
-      .filter((t) => demoMode || !t.isDemo)
-      .map((t) => ({
-        ...t,
-        needsAdminSetup: !t.isDemo && !adminsPerTenant.has(t.id),
-      }));
-    res.json({ tenants: visible, demoMode });
+    const visible = all.map((t) => ({
+      ...t,
+      needsAdminSetup: !adminsPerTenant.has(t.id),
+    }));
+    res.json({ tenants: visible });
   } catch (err) {
     reportError(err, req);
     res.status(500).json({ error: 'Failed to load schools.' });
   }
 });
 
-// Single-school context resolution (no multi-school directory exposed to end users)
+// Single-school context resolution (no multi-school selector exposed to end users)
 app.get('/api/public/school-context', async (req: Request, res: Response) => {
   try {
-    const demoMode = isDemoModeEnabled();
     const rawSchool = typeof req.query.school === 'string' ? req.query.school.trim().toLowerCase() : '';
     const rawHost = (
       typeof req.query.host === 'string' && req.query.host
@@ -453,13 +435,13 @@ app.get('/api/public/school-context', async (req: Request, res: Response) => {
         .from(tenants)
         .where(or(eq(tenants.subdomain, lookupValue), eq(tenants.id, lookupValue)))
         .limit(1);
-      if (rows[0] && (!rows[0].isDemo || demoMode)) {
+      if (rows[0]) {
         matchedRow = rows[0];
       }
     }
 
     if (!matchedRow) {
-      res.json({ resolved: false, school: null, demoMode });
+      res.json({ resolved: false, school: null });
       return;
     }
 
@@ -470,10 +452,9 @@ app.get('/api/public/school-context', async (req: Request, res: Response) => {
 
     res.json({
       resolved: true,
-      demoMode,
       school: {
         ...mapTenantRow(matchedRow),
-        needsAdminSetup: !matchedRow.isDemo && Number(adminRows[0]?.total ?? 0) === 0,
+        needsAdminSetup: Number(adminRows[0]?.total ?? 0) === 0,
       },
     });
   } catch (err) {
@@ -613,9 +594,13 @@ app.post('/api/schools/register', async (req: Request, res: Response) => {
 
 app.get('/api/public/legal', async (req: Request, res: Response) => {
   try {
-    const tenantId = typeof req.query.tenantId === 'string' && req.query.tenantId ? req.query.tenantId : 'tenant_st_marys';
+    const tenantId = typeof req.query.tenantId === 'string' ? req.query.tenantId.trim() : '';
+    if (!tenantId) {
+      res.status(400).json({ error: 'School tenantId is required.' });
+      return;
+    }
     const tenant = await getTenantById(tenantId);
-    if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
+    if (!tenant) {
       res.status(404).json({ error: 'School tenant not found.' });
       return;
     }
@@ -630,26 +615,6 @@ app.get('/api/public/legal', async (req: Request, res: Response) => {
   } catch (err) {
     reportError(err, req);
     res.status(500).json({ error: 'Failed to load legal documents.' });
-  }
-});
-
-app.get('/api/public/demo-users', async (req: Request, res: Response) => {
-  if (!isDemoModeEnabled()) {
-    res.status(404).json({ error: 'Demo mode is disabled.' });
-    return;
-  }
-  try {
-    const tenantId = typeof req.query.tenantId === 'string' ? req.query.tenantId : 'tenant_demo';
-    const tenant = await getTenantById(tenantId);
-    if (!tenant || !tenant.isDemo) {
-      res.status(404).json({ error: 'Demo profiles are only available on the isolated demo sandbox tenant.' });
-      return;
-    }
-    const demoUsers = await getDemoUsersForTenant(tenant.id);
-    res.json({ tenant, users: demoUsers });
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to load demo profiles.' });
   }
 });
 
@@ -727,12 +692,8 @@ app.post('/api/auth/bootstrap-admin', async (req: Request, res: Response) => {
 
   try {
     const tenant = await getTenantById(parsed.tenantId);
-    if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
+    if (!tenant) {
       res.status(404).json({ error: 'School tenant not found.' });
-      return;
-    }
-    if (tenant.isDemo) {
-      res.status(403).json({ error: 'Cannot bootstrap an admin on the demo sandbox tenant.' });
       return;
     }
 
@@ -848,7 +809,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     }
 
     const tenant = await getTenantById(matchedRow.tenantId);
-    if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
+    if (!tenant) {
       res.status(403).json({ error: 'School workspace is unavailable.' });
       return;
     }
@@ -886,7 +847,8 @@ app.post('/api/auth/google', async (req: Request, res: Response) => {
       resolvedTenantId = tRows[0].id;
     }
     if (!resolvedTenantId) {
-      resolvedTenantId = 'tenant_st_marys';
+      res.status(400).json({ error: 'Enter your school web address to sign in with Google.' });
+      return;
     }
 
     const { user, sessionVersion } = await getOrCreateGoogleUser({
@@ -914,41 +876,6 @@ app.post('/api/auth/google', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/auth/demo-switch', async (req: Request, res: Response) => {
-  if (!isDemoModeEnabled()) {
-    res.status(404).json({ error: 'Demo mode is disabled.' });
-    return;
-  }
-  const parsed = validateBody(demoSwitchSchema, req, res);
-  if (!parsed) return;
-
-  try {
-    const tenant = await getTenantById(parsed.tenantId);
-    if (!tenant || !tenant.isDemo) {
-      res.status(403).json({ error: 'Demo switching is only allowed on the isolated demo sandbox tenant.' });
-      return;
-    }
-
-    const rows = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, parsed.userId), eq(users.tenantId, tenant.id)));
-
-    if (!rows[0]) {
-      res.status(404).json({ error: 'Demo user not found in demo sandbox.' });
-      return;
-    }
-
-    const user = mapUserRow(rows[0]);
-    const token = signSessionToken(user, Number(rows[0].sessionVersion ?? 1));
-    setSessionCookie(req, res, token);
-    res.json({ user, tenant, token });
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Could not switch demo profile.' });
-  }
-});
-
 app.post('/api/auth/signup', async (req: Request, res: Response) => {
   const parsed = validateBody(signupSchema, req, res);
   if (!parsed) return;
@@ -970,7 +897,7 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
     }
 
     const tenant = await getTenantById(resolvedTenantId);
-    if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
+    if (!tenant) {
       res.status(404).json({ error: 'School tenant not found.' });
       return;
     }
@@ -1027,18 +954,6 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
         createdAt: now,
       })
       .returning();
-
-    if (parsed.role === 'student') {
-      await db.insert(gamificationStats).values({
-        id: `gam_${crypto.randomUUID().slice(0, 8)}`,
-        tenantId: tenant.id,
-        userId: id,
-        xp: 0,
-        gamesWon: 0,
-        trophiesJson: '[]',
-        updatedAt: now,
-      });
-    }
 
     const { rawToken } = await createAuthToken({
       userId: id,
@@ -1652,16 +1567,6 @@ app.post(
         .returning();
 
       if (parsed.role === 'student') {
-        await db.insert(gamificationStats).values({
-          id: `gam_${crypto.randomUUID().slice(0, 8)}`,
-          tenantId: actor.tenantId,
-          userId: memberId,
-          xp: 0,
-          gamesWon: 0,
-          trophiesJson: '[]',
-          updatedAt: now,
-        });
-
         if (parsed.parentEmail) {
           const cleanParentEmail = parsed.parentEmail.toLowerCase();
           const existingParent = await db
@@ -1816,16 +1721,6 @@ app.post(
         });
 
         if (assignedRole === 'student') {
-          await db.insert(gamificationStats).values({
-            id: `gam_${crypto.randomUUID().slice(0, 8)}`,
-            tenantId: actor.tenantId,
-            userId: memberId,
-            xp: 0,
-            gamesWon: 0,
-            trophiesJson: '[]',
-            updatedAt: now,
-          });
-
           if (isFifthParentEmail) {
             const pEmail = fifthCell.toLowerCase();
             const existingParent = await db
@@ -2026,16 +1921,6 @@ app.post(
           createdAt: now,
         });
 
-        await db.insert(gamificationStats).values({
-          id: `gam_${crypto.randomUUID().slice(0, 8)}`,
-          tenantId: actor.tenantId,
-          userId: studentId,
-          xp: 0,
-          gamesWon: 0,
-          trophiesJson: '[]',
-          updatedAt: now,
-        });
-
         const { rawToken } = await createAuthToken({
           userId: studentId,
           tenantId: actor.tenantId,
@@ -2220,7 +2105,7 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
   try {
     const user = req.authUser!;
     const today = new Date().toISOString().slice(0, 10);
-    const [qs, recentCompletions, posts, gamification, tenantTests] = await Promise.all([
+    const [qs, recentCompletions, posts, standing, tenantTests] = await Promise.all([
       getDailyPracticeQuestions(user.tenantId),
       db
         .select()
@@ -2234,7 +2119,7 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
         .orderBy(desc(practiceCompletions.createdAt))
         .limit(10),
       getClassroomPosts(user.tenantId),
-      getGamificationOverview(user.tenantId, user),
+      getStudentStanding(user.tenantId, user),
       getTestsForTenant(user.tenantId),
     ]);
     const completion = recentCompletions.find((c) => c.practiceDate === today);
@@ -2259,9 +2144,9 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
       })),
       announcements,
       unreadAnnouncementsCount: announcements.length,
-      rank: gamification.rank,
-      xp: gamification.xp,
-      leaderboard: gamification.leaderboard.slice(0, 6),
+      rank: standing.rank,
+      points: standing.points,
+      leaderboard: standing.leaderboard.slice(0, 6),
       recentPractice: recentCompletions.map((c) => ({
         practiceDate: c.practiceDate,
         chapter: c.chapter,
@@ -2833,13 +2718,12 @@ app.post(
 app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.authUser!;
-    const [posts, tenantLessons, bankQuestions, tenantTests, tenant, completions, examAttempts] =
+    const [posts, tenantLessons, bankQuestions, tenantTests, completions, examAttempts] =
       await Promise.all([
         getClassroomPosts(user.tenantId),
         getLessonsForTenant(user.tenantId),
         getQuestionsForTenant(user.tenantId),
         getTestsForTenant(user.tenantId),
-        getTenantById(user.tenantId),
         db
           .select()
           .from(practiceCompletions)
@@ -2872,49 +2756,10 @@ app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: R
         explanation: q.explanation,
       }));
 
-    let competitiveNotes: Array<{
-      id: string;
-      track: string;
-      subject: string;
-      chapter: string;
-      title: string;
-      ncertMapping: string;
-      summary: string;
-      content: string;
-    }> = [];
-    let competitivePyqs: typeof safeBankPyqs = [];
-
-    if (tenant?.plan === 'enterprise_premium') {
-      const comp = await getCompetitiveOverview(tenant);
-      competitiveNotes = comp.notes.map((n) => ({
-        id: n.id,
-        track: n.track,
-        subject: n.subject,
-        chapter: n.chapter,
-        title: n.title,
-        ncertMapping: n.ncertMapping,
-        summary: n.summary,
-        content: n.content,
-      }));
-      competitivePyqs = comp.questions.map((cq) => ({
-        id: cq.id,
-        subject: cq.subject,
-        chapter: cq.chapter,
-        difficulty: String(cq.difficulty),
-        yearTag: cq.yearTag,
-        type: 'mcq',
-        prompt: cq.prompt,
-        options: cq.options,
-        correctAnswer: cq.correctAnswer,
-        explanation: cq.solution,
-      }));
-    }
-
     res.json({
       posts,
       lessons: tenantLessons,
-      pyqQuestions: [...safeBankPyqs, ...competitivePyqs],
-      competitiveNotes,
+      pyqQuestions: safeBankPyqs,
       quizHistory: completions.map((c) => ({
         practiceDate: c.practiceDate,
         chapter: c.chapter,
@@ -3263,15 +3108,11 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
     });
 
     const draftId = `draft_${exam.id}_${user.id}`;
-    const [, , attempts] = await Promise.all([
+    const [, attempts] = await Promise.all([
       db
         .update(examDrafts)
         .set({ submittedAttemptId: attemptId, updatedAt: now })
         .where(and(eq(examDrafts.id, draftId), eq(examDrafts.tenantId, user.tenantId))),
-      db
-        .update(gamificationStats)
-        .set({ xp: sql`${gamificationStats.xp} + 25`, updatedAt: now })
-        .where(and(eq(gamificationStats.tenantId, user.tenantId), eq(gamificationStats.userId, user.id))),
       getExamAttemptsForTenant(user.tenantId, user.role === 'student' ? user.id : undefined),
     ]);
 
@@ -3495,62 +3336,6 @@ app.get('/api/learning-paths', requireAuth, async (req: AuthenticatedRequest, re
   }
 });
 
-// Phase 2: Gamification & Brain Games
-app.get('/api/gamification', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const user = req.authUser!;
-    res.json(await getGamificationOverview(user.tenantId, user));
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to load gamification overview.' });
-  }
-});
-
-app.post('/api/gamification/win', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  const parsed = validateBody(gamificationWinSchema, req, res);
-  if (!parsed) return;
-
-  try {
-    const user = req.authUser!;
-    const game = parsed.game;
-    const overviewBefore = await getGamificationOverview(user.tenantId, user);
-    const rows = await db
-      .select()
-      .from(gamificationStats)
-      .where(and(eq(gamificationStats.tenantId, user.tenantId), eq(gamificationStats.userId, user.id)));
-    const row = rows[0];
-
-    const xpReward = game === 'sudoku' ? 40 : game === 'logic' ? 35 : 30;
-    const nextXp = (row?.xp ?? overviewBefore.xp) + xpReward;
-    const nextWins = (row?.gamesWon ?? 0) + 1;
-    const trophies = new Set(JSON.parse(row?.trophiesJson || '[]') as string[]);
-    trophies.add('first_win');
-    if (game === 'sudoku') trophies.add('sudoku_pro');
-    if (game === 'memory') trophies.add('memory_ace');
-    if (nextXp >= 500) trophies.add('xp_500');
-
-    if (row) {
-      await db
-        .update(gamificationStats)
-        .set({
-          xp: nextXp,
-          gamesWon: nextWins,
-          trophiesJson: JSON.stringify(Array.from(trophies)),
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(gamificationStats.id, row.id));
-    }
-
-    res.json({
-      xpEarned: xpReward,
-      overview: await getGamificationOverview(user.tenantId, user),
-    });
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to record win.' });
-  }
-});
-
 // Phase 2: Deep Analytics & Early-Warning Alerts
 app.get(
   '/api/analytics/deep',
@@ -3598,190 +3383,6 @@ app.post(
     } catch (err) {
       reportError(err, req);
       res.status(500).json({ error: 'Failed to log reteach alert.' });
-    }
-  }
-);
-
-// Phase 3A: NEET & JEE Content Library (Premium Feature Gated)
-app.get('/api/competitive', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const tenant = await getTenantById(req.authUser!.tenantId);
-    if (!tenant) {
-      res.status(404).json({ error: 'School tenant not found.' });
-      return;
-    }
-    if (!canAccessFeature(tenant, 'neet_jee')) {
-      res.status(403).json({
-        error: 'NEET & JEE Content Library is part of the Enterprise Premium plan.',
-        upgradeRequired: true,
-        premiumActive: false,
-      });
-      return;
-    }
-    res.json(await getCompetitiveOverview(tenant));
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to load NEET & JEE library.' });
-  }
-});
-
-app.post(
-  '/api/competitive/adopt',
-  requireAuth,
-  requireRole('teacher', 'principal', 'correspondent'),
-  async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = validateBody(competitiveAdoptSchema, req, res);
-    if (!parsed) return;
-
-    try {
-      const user = req.authUser!;
-      const tenant = await getTenantById(user.tenantId);
-      if (!tenant || !canAccessFeature(tenant, 'neet_jee')) {
-        res.status(403).json({ error: 'Enterprise Premium is required to adopt NEET/JEE tracks.', upgradeRequired: true });
-        return;
-      }
-
-      const outcome = await adoptCompetitiveTracksIntoSchool(tenant.id, parsed.tracks, user.name);
-      res.json({
-        ...outcome,
-        overview: await getCompetitiveOverview(tenant),
-      });
-    } catch (err) {
-      reportError(err, req);
-      res.status(500).json({ error: 'Failed to adopt competitive tracks.' });
-    }
-  }
-);
-
-app.put(
-  '/api/competitive/notes/:id',
-  requireAuth,
-  requireRole('teacher', 'principal', 'correspondent'),
-  async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = validateBody(competitiveNoteUpdateSchema, req, res);
-    if (!parsed) return;
-
-    try {
-      const user = req.authUser!;
-      const tenant = await getTenantById(user.tenantId);
-      if (!tenant || !canAccessFeature(tenant, 'neet_jee')) {
-        res.status(403).json({ error: 'Enterprise Premium is required.', upgradeRequired: true });
-        return;
-      }
-
-      const noteId = String(req.params.id);
-      const existingRows = await db
-        .select()
-        .from(competitiveNotes)
-        .where(and(eq(competitiveNotes.id, noteId), eq(competitiveNotes.tenantId, tenant.id)));
-      const existing = existingRows[0];
-      if (!existing) {
-        res.status(404).json({ error: 'Topic note not found.' });
-        return;
-      }
-
-      await db
-        .update(competitiveNotes)
-        .set({
-          title: parsed.title ?? existing.title,
-          summary: parsed.summary ?? existing.summary,
-          content: parsed.content ?? existing.content,
-          updatedBy: user.name,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(and(eq(competitiveNotes.id, noteId), eq(competitiveNotes.tenantId, tenant.id)));
-
-      res.json(await getCompetitiveOverview(tenant));
-    } catch (err) {
-      reportError(err, req);
-      res.status(500).json({ error: 'Failed to update note.' });
-    }
-  }
-);
-
-app.put(
-  '/api/competitive/questions/:id',
-  requireAuth,
-  requireRole('teacher', 'principal', 'correspondent'),
-  async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = validateBody(competitiveQuestionUpdateSchema, req, res);
-    if (!parsed) return;
-
-    try {
-      const user = req.authUser!;
-      const tenant = await getTenantById(user.tenantId);
-      if (!tenant || !canAccessFeature(tenant, 'neet_jee')) {
-        res.status(403).json({ error: 'Enterprise Premium is required.', upgradeRequired: true });
-        return;
-      }
-
-      const qId = String(req.params.id);
-      const existingRows = await db
-        .select()
-        .from(competitiveQuestions)
-        .where(and(eq(competitiveQuestions.id, qId), eq(competitiveQuestions.tenantId, tenant.id)));
-      const existing = existingRows[0];
-      if (!existing) {
-        res.status(404).json({ error: 'Competitive question not found.' });
-        return;
-      }
-
-      await db
-        .update(competitiveQuestions)
-        .set({
-          prompt: parsed.prompt ?? existing.prompt,
-          optionsJson: JSON.stringify(parsed.options ?? JSON.parse(existing.optionsJson || '[]')),
-          correctAnswer: parsed.correctAnswer ?? existing.correctAnswer,
-          solution: parsed.solution ?? existing.solution,
-          yearTag: parsed.yearTag ?? existing.yearTag,
-        })
-        .where(and(eq(competitiveQuestions.id, qId), eq(competitiveQuestions.tenantId, tenant.id)));
-
-      res.json(await getCompetitiveOverview(tenant));
-    } catch (err) {
-      reportError(err, req);
-      res.status(500).json({ error: 'Failed to update question.' });
-    }
-  }
-);
-
-app.post(
-  '/api/competitive/questions',
-  requireAuth,
-  requireRole('teacher', 'principal', 'correspondent'),
-  async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = validateBody(competitiveQuestionCreateSchema, req, res);
-    if (!parsed) return;
-
-    try {
-      const user = req.authUser!;
-      const tenant = await getTenantById(user.tenantId);
-      if (!tenant || !canAccessFeature(tenant, 'neet_jee')) {
-        res.status(403).json({ error: 'Enterprise Premium is required.', upgradeRequired: true });
-        return;
-      }
-
-      const qId = `cq_cust_${crypto.randomUUID().slice(0, 8)}`;
-      await db.insert(competitiveQuestions).values({
-        id: qId,
-        tenantId: tenant.id,
-        track: parsed.track as CompetitiveTrackId,
-        subject: parsed.subject,
-        chapter: parsed.chapter,
-        classLabel: 'Class 11',
-        difficulty: parsed.difficulty,
-        yearTag: parsed.yearTag,
-        prompt: parsed.prompt,
-        optionsJson: JSON.stringify(parsed.options),
-        correctAnswer: parsed.correctAnswer,
-        solution: parsed.solution,
-        isSample: false,
-      });
-
-      res.status(201).json(await getCompetitiveOverview(tenant));
-    } catch (err) {
-      reportError(err, req);
-      res.status(500).json({ error: 'Failed to add competitive question.' });
     }
   }
 );

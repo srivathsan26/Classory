@@ -68,7 +68,7 @@ export const ProctoringPage: React.FC = () => {
         {isAdmin && (
           <Link
             to="/app/branding"
-            className="rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)]"
+            className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
           >
             Configure proctoring flag
           </Link>
@@ -178,7 +178,7 @@ export const ProctoringPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleReviewStatus(selectedAttempt.id, 'cleared')}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                      className="classory-btn inline-flex items-center gap-1 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Mark cleared
@@ -186,7 +186,7 @@ export const ProctoringPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleReviewStatus(selectedAttempt.id, 'flagged')}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--red)]/30 bg-[var(--red-50)] px-3.5 py-2 text-xs font-semibold text-[var(--red)] cursor-pointer"
+                      className="classory-btn inline-flex items-center gap-1 rounded-xl border border-[var(--red)]/30 bg-[var(--red-50)] px-3.5 py-2 text-xs font-semibold text-[var(--red)] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Flag for inquiry

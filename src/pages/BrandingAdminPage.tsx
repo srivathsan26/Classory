@@ -259,7 +259,7 @@ export const BrandingAdminPage: React.FC = () => {
                   onChange={(e) => setPlan(e.target.value as PlanTier)}
                   className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-sm"
                 >
-                  <option value="enterprise_premium">Enterprise Premium (NEET &amp; JEE)</option>
+                  <option value="enterprise_premium">Enterprise Premium (Full Campus + AI &amp; Analytics)</option>
                   <option value="enterprise_basic">Enterprise Basic</option>
                 </select>
               </div>
@@ -501,7 +501,7 @@ export const BrandingAdminPage: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 cursor-pointer"
+            className="classory-btn w-full rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {saving ? 'Saving changes…' : 'Save school settings'}
           </button>
@@ -563,7 +563,7 @@ export const BrandingAdminPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               Record consent (Policy v{policyVersion})
             </button>
@@ -624,7 +624,7 @@ export const BrandingAdminPage: React.FC = () => {
               type="button"
               disabled={!selectedStudentId}
               onClick={handleExportStudent}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+              className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               Export student JSON
@@ -633,7 +633,7 @@ export const BrandingAdminPage: React.FC = () => {
               type="button"
               disabled={!selectedStudentId}
               onClick={handleDeleteStudent}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer ${
+              className={`classory-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer ${
                 confirmEraseId === selectedStudentId
                   ? 'bg-[var(--red)] text-white'
                   : 'border border-[var(--red)]/40 bg-[var(--red-50)] text-[var(--red)]'

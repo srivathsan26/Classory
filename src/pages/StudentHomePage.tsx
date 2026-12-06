@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   ArrowRight,
+  Award,
   Bell,
+  BookOpenCheck,
   Bot,
   CheckCircle2,
+  ClipboardCheck,
   Flame,
+  GraduationCap,
   RotateCcw,
-  Trophy,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -31,8 +35,8 @@ interface StudentHomePayload {
   announcements?: ClassroomPost[];
   unreadAnnouncementsCount?: number;
   rank?: number;
-  xp?: number;
-  leaderboard?: Array<{ userId: string; name: string; classLabel: string; xp: number; streakDays: number }>;
+  points?: number;
+  leaderboard?: Array<{ userId: string; name: string; classLabel: string; points: number; streakDays: number }>;
   upcomingExamTitle?: string | null;
 }
 
@@ -43,7 +47,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Inline quick practice runner state (accessible directly from Today's Task or /app/practice)
+  // Inline quick practice runner state
   const [practicing, setPracticing] = useState(startPracticeOpen);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -126,19 +130,27 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
 
   return (
     <div className="space-y-6">
-      {/* Page 1 Header: Greeting + Class + Streak Days */}
+      {/* Page Header: Greeting + Class + Streak Days */}
       <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Hi, {home?.studentName ?? user?.name}</h1>
-          <p className="mt-0.5 text-sm text-[var(--grey-text)]">
-            {home?.classLabel || user?.classLabel || 'Class 11'} · {home?.subject ?? 'Science'}
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <GraduationCap className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold sm:text-3xl">Hi, {home?.studentName ?? user?.name}</h1>
+            <p className="mt-0.5 text-sm text-[var(--grey-text)]">
+              {home?.classLabel || user?.classLabel || 'Class 11'} · {home?.subject ?? 'Science'}
+            </p>
+          </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-50)] px-3.5 py-2 text-sm font-bold text-[var(--red)] tabular-nums shrink-0">
+        <motion.div
+          whileHover={{ scale: 1.03 }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-50)] px-3.5 py-2 text-sm font-bold text-[var(--red)] tabular-nums shrink-0"
+        >
           <Flame className="h-4 w-4" />
           <span>{streakDays} {streakDays === 1 ? 'day' : 'days'}</span>
-        </div>
+        </motion.div>
       </div>
 
       {error && (
@@ -147,9 +159,9 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
         </div>
       )}
 
-      {/* Optional Practice Runner Drawer when launched from Today's Task or /app/practice */}
+      {/* Optional Practice Runner Drawer */}
       {result ? (
-        <div className="classory-card p-6 space-y-5">
+        <div className="classory-card p-6 space-y-5 animate-classory-enter">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold tabular-nums">
@@ -163,14 +175,14 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
               <button
                 type="button"
                 onClick={handleRetake}
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Practise again
               </button>
               <Link
                 to="/app/clay"
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white"
+                className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white"
               >
                 <Bot className="h-3.5 w-3.5" />
                 Ask Clay about wrong answers
@@ -206,9 +218,12 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
           </div>
         </div>
       ) : practicing && home ? (
-        <div className="classory-card p-6 space-y-6">
+        <div className="classory-card p-6 space-y-6 animate-classory-enter">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">Daily Quiz · {home.chapterTitle}</h2>
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="h-5 w-5 text-[var(--teal-900)]" />
+              <h2 className="text-lg font-bold">Daily Quiz · {home.chapterTitle}</h2>
+            </div>
             <span className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
               {answeredCount} / {totalQuestions} answered
             </span>
@@ -224,9 +239,10 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                   {q.options.map((opt, optIdx) => {
                     const selected = selectedAnswers[qIdx] === optIdx;
                     return (
-                      <button
+                      <motion.button
                         key={optIdx}
                         type="button"
+                        whileTap={{ scale: 0.985 }}
                         onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
                         className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer flex items-center gap-2.5 ${
                           selected
@@ -242,7 +258,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                           {selected && <span className="h-2 w-2 rounded-full bg-[var(--teal-900)]" />}
                         </span>
                         <span>{opt}</span>
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -254,7 +270,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
             <button
               type="button"
               onClick={() => setPracticing(false)}
-              className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
+              className="classory-btn rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
             >
               Collapse
             </button>
@@ -262,7 +278,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
               type="button"
               disabled={submitting || answeredCount === 0}
               onClick={handleSubmitPractice}
-              className="rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              className="classory-btn rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
             >
               {submitting ? 'Checking answers…' : 'Submit quiz'}
             </button>
@@ -270,16 +286,18 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
         </div>
       ) : null}
 
-      {/* Page 1 Main 2-Column Wireframe: (Left) Today's Task + Announcements | (Right) Rank & School Leaderboard */}
+      {/* Main 2-Column Dashboard */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
         {/* Left Column */}
         <div className="lg:col-span-7 flex flex-col gap-6">
-          {/* Today's Task Card */}
           <section aria-labelledby="todays-task-heading" className="classory-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 id="todays-task-heading" className="text-xl font-bold">
-                Today&apos;s Task
-              </h2>
+              <div className="flex items-center gap-2">
+                <ClipboardCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+                <h2 id="todays-task-heading" className="text-xl font-bold">
+                  Today&apos;s Task
+                </h2>
+              </div>
               <span className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
                 {tasks.filter((t) => t.done).length} / {tasks.length} done
               </span>
@@ -291,7 +309,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                   <div className="flex items-start gap-3 min-w-0">
                     <span
                       aria-hidden="true"
-                      className={`mt-1 h-4 w-4 rounded-full border shrink-0 flex items-center justify-center ${
+                      className={`mt-1 h-4 w-4 rounded-full border shrink-0 flex items-center justify-center transition-colors ${
                         task.done
                           ? 'border-[var(--teal-900)] bg-[var(--teal-900)]'
                           : 'border-[var(--grey-text)]/50 bg-white'
@@ -311,14 +329,14 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                     <button
                       type="button"
                       onClick={() => setPracticing(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--teal-900)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
+                      className="classory-btn inline-flex items-center gap-1 rounded-xl bg-[var(--teal-900)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {task.done ? 'Review' : 'Start quiz'}
                     </button>
                   ) : (
                     <Link
                       to={task.to}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
+                      className="classory-btn inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
                     >
                       Open <ArrowRight className="h-3 w-3" />
                     </Link>
@@ -328,7 +346,6 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
             </div>
           </section>
 
-          {/* Announcements Card (bottom-left of Page 1 wireframe with circled count) */}
           <section aria-labelledby="announcements-heading" className="classory-card p-6 flex-1 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -374,7 +391,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
           </section>
         </div>
 
-        {/* Right Column: Rank # & School Leaderboard Card + Maintain CTA */}
+        {/* Right Column: Academic Standing & School Leaderboard */}
         <section
           aria-labelledby="leaderboard-heading"
           className="lg:col-span-5 classory-card p-6 flex flex-col justify-between gap-5"
@@ -389,8 +406,8 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
               </div>
               <div className="text-right tabular-nums">
                 <div className="inline-flex items-center gap-1 text-sm font-bold text-[var(--teal-900)]">
-                  <Trophy className="h-4 w-4 text-[var(--coral)]" />
-                  <span>{home?.xp ?? 0} XP</span>
+                  <Award className="h-4 w-4 text-[var(--coral)]" />
+                  <span>{home?.points ?? 0} pts</span>
                 </div>
                 <div className="text-[11px] text-[var(--grey-text)]">{streakDays} day streak</div>
               </div>
@@ -407,8 +424,8 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                     return (
                       <div
                         key={row.userId}
-                        className={`flex items-center justify-between gap-3 py-2.5 px-2.5 rounded-xl ${
-                          isSelf ? 'bg-[var(--teal-50)]' : ''
+                        className={`flex items-center justify-between gap-3 py-2.5 px-2.5 rounded-xl transition-colors ${
+                          isSelf ? 'bg-[var(--teal-50)]' : 'hover:bg-[var(--grey-50)]/60'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -424,7 +441,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                           </div>
                         </div>
                         <span className="text-xs font-bold text-[var(--ink)] tabular-nums shrink-0">
-                          {row.xp} XP
+                          {row.points} pts
                         </span>
                       </div>
                     );
@@ -437,10 +454,11 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => (home?.completedToday ? navigate('/app/games') : setPracticing(true))}
-              className="w-full rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95 cursor-pointer"
+              onClick={() => (home?.completedToday ? navigate('/app/classrooms') : setPracticing(true))}
+              className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95 cursor-pointer"
             >
-              Maintain
+              <BookOpenCheck className="h-4 w-4" />
+              <span>{home?.completedToday ? 'Explore Classrooms' : 'Start Daily Quiz'}</span>
             </button>
           </div>
         </section>

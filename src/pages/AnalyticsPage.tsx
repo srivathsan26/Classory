@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Bell, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { motion } from 'motion/react';
+import { AlertTriangle, Bell, CheckCircle2, ClipboardCheck, GraduationCap, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { DeepAnalyticsData } from '../shared/types';
 
@@ -59,29 +60,49 @@ export const AnalyticsPage: React.FC = () => {
 
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="classory-card p-5">
-          <div className="text-xs font-medium text-[var(--grey-text)]">Overall mastery</div>
-          <div className="mt-1 text-3xl font-bold text-[var(--teal-900)] tabular-nums">
-            {data?.summary.overallMasteryPercent ?? 0}%
+        <div className="classory-card classory-card-interactive p-5 flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-[var(--grey-text)]">Overall mastery</div>
+            <div className="mt-1 text-3xl font-bold text-[var(--teal-900)] tabular-nums">
+              {data?.summary.overallMasteryPercent ?? 0}%
+            </div>
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <TrendingUp className="h-4.5 w-4.5" />
+          </span>
         </div>
-        <div className="rounded-2xl bg-[var(--red-50)] border border-[var(--red)]/15 p-5">
-          <div className="text-xs font-medium text-[var(--red)]">Early-warning students</div>
-          <div className="mt-1 text-3xl font-bold text-[var(--red)] tabular-nums">
-            {data?.summary.earlyWarningStudents ?? 0}
+        <div className="classory-card-interactive rounded-2xl bg-[var(--red-50)] border border-[var(--red)]/15 p-5 flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-[var(--red)]">Early-warning students</div>
+            <div className="mt-1 text-3xl font-bold text-[var(--red)] tabular-nums">
+              {data?.summary.earlyWarningStudents ?? 0}
+            </div>
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-[var(--red)]">
+            <AlertTriangle className="h-4.5 w-4.5" />
+          </span>
         </div>
-        <div className="classory-card p-5">
-          <div className="text-xs font-medium text-[var(--grey-text)]">Exams completed</div>
-          <div className="mt-1 text-3xl font-bold text-[var(--ink)] tabular-nums">
-            {data?.summary.examsCompleted ?? 0}
+        <div className="classory-card classory-card-interactive p-5 flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-[var(--grey-text)]">Exams completed</div>
+            <div className="mt-1 text-3xl font-bold text-[var(--ink)] tabular-nums">
+              {data?.summary.examsCompleted ?? 0}
+            </div>
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <ClipboardCheck className="h-4.5 w-4.5" />
+          </span>
         </div>
-        <div className="classory-card p-5">
-          <div className="text-xs font-medium text-[var(--grey-text)]">Avg exam integrity</div>
-          <div className="mt-1 text-3xl font-bold text-[var(--teal-500)] tabular-nums">
-            {data?.summary.avgIntegrityScore ?? 100}%
+        <div className="classory-card classory-card-interactive p-5 flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-[var(--grey-text)]">Avg exam integrity</div>
+            <div className="mt-1 text-3xl font-bold text-[var(--teal-500)] tabular-nums">
+              {data?.summary.avgIntegrityScore ?? 100}%
+            </div>
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <GraduationCap className="h-4.5 w-4.5" />
+          </span>
         </div>
       </div>
 
@@ -90,7 +111,7 @@ export const AnalyticsPage: React.FC = () => {
         <div className="lg:col-span-6 classory-card p-6 space-y-4">
           <h2 className="text-base font-bold">Subject &times; Chapter mastery</h2>
           <div className="space-y-3.5">
-            {(data?.chapterHeatmap ?? []).map((item) => (
+            {(data?.chapterHeatmap ?? []).map((item, idx) => (
               <div key={`${item.classLabel}-${item.chapter}`}>
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold">
@@ -102,9 +123,13 @@ export const AnalyticsPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="mt-1.5 h-2.5 w-full rounded-full bg-[var(--grey-50)] overflow-hidden">
-                  <div
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.35, delay: idx * 0.03, ease: [0.16, 1, 0.3, 1] }}
                     className="h-2.5 rounded-full"
                     style={{
+                      transformOrigin: 'left',
                       width: `${item.masteryPercent}%`,
                       backgroundColor: item.flagged ? 'var(--red)' : 'var(--teal-500)',
                     }}
@@ -151,7 +176,7 @@ export const AnalyticsPage: React.FC = () => {
                     type="button"
                     disabled={sendingId === stu.studentId}
                     onClick={() => handleReteachAlert(stu.studentId, stu.studentName, stu.weakestChapter)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
+                    className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--red)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Bell className="h-3.5 w-3.5" />
                     {sendingId === stu.studentId ? 'Sending…' : 'Send reteach alert'}

@@ -241,38 +241,10 @@ export function computeCourseCompletion(
   };
 }
 
-export function validateSudoku4x4(grid: number[][]): boolean {
-  if (grid.length !== 4 || grid.some((row) => row.length !== 4)) return false;
-  const expected = '1,2,3,4';
-  for (let i = 0; i < 4; i++) {
-    const rowSorted = [...grid[i]].sort((a, b) => a - b).join(',');
-    if (rowSorted !== expected) return false;
-    const colSorted = [grid[0][i], grid[1][i], grid[2][i], grid[3][i]].sort((a, b) => a - b).join(',');
-    if (colSorted !== expected) return false;
-  }
-  for (const rOff of [0, 2]) {
-    for (const cOff of [0, 2]) {
-      const box = [
-        grid[rOff][cOff],
-        grid[rOff][cOff + 1],
-        grid[rOff + 1][cOff],
-        grid[rOff + 1][cOff + 1],
-      ]
-        .sort((a, b) => a - b)
-        .join(',');
-      if (box !== expected) return false;
-    }
-  }
-  return true;
-}
-
 export function canAccessFeature(
   tenant: Pick<TenantBranding, 'plan' | 'aiEnabled' | 'proctoringEnabled' | 'codeLoopEnabled'>,
-  feature: 'neet_jee' | 'ai' | 'proctoring' | 'codeloop'
+  feature: 'ai' | 'proctoring' | 'codeloop'
 ): boolean {
-  if (feature === 'neet_jee') {
-    return tenant.plan === 'enterprise_premium';
-  }
   if (feature === 'ai') {
     return Boolean(tenant.aiEnabled);
   }

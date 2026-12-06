@@ -13,25 +13,43 @@ import { db, pool } from '../src/db/index.ts';
 import {
   auditLogs,
   authTokens,
+  classroomPosts,
+  codingProblems,
   consentRecords,
+  courses,
+  driveFolders,
   examAttempts,
   examDrafts,
-  gamificationStats,
+  lessons,
   proctoringAttempts,
+  questions,
+  schoolGroups,
   storageBlobs,
   tenants,
+  tests,
   users,
 } from '../src/db/schema.ts';
 import { signSessionToken } from './auth.ts';
 import { scanDistBundle } from './bundle_scan.ts';
 import { hashPassword } from './db.ts';
-import { ensureSeeded, resetSeedCheckForTest, seedDemoTenant } from './migrate_seed.ts';
+import {
+  DEFAULT_PRIVACY_POLICY,
+  DEFAULT_TERMS_TEXT,
+  ensureSeeded,
+  resetSeedCheckForTest,
+  seedStarterWorkspaceForSchool,
+} from './migrate_seed.ts';
 
 let server: Server;
 let baseUrl = '';
 
 const suffix = crypto.randomUUID().slice(0, 6);
+const htTenantId = `tenant_ht_${suffix}`;
+const htGroupId = `grp_ht_${suffix}`;
 const freshTenantId = `tenant_hardening_${suffix}`;
+const htCleanSuffix = htTenantId.replace(/[^a-z0-9]/gi, '').slice(-8);
+const htTestId = `test_diag_${htCleanSuffix}`;
+const htQuestionId = `q_che_${htCleanSuffix}`;
 
 const roleTokens: Record<'student' | 'parent' | 'teacher' | 'principal' | 'correspondent', string> = {
   student: '',
@@ -71,8 +89,35 @@ async function requestJson(
   return { status: res.status, headers: res.headers, json };
 }
 
+async function cleanupHardeningData() {
+  for (const tid of [htTenantId, freshTenantId]) {
+    await Promise.all([
+      db.delete(examAttempts).where(eq(examAttempts.tenantId, tid)),
+      db.delete(examDrafts).where(eq(examDrafts.tenantId, tid)),
+      db.delete(proctoringAttempts).where(eq(proctoringAttempts.tenantId, tid)),
+      db.delete(storageBlobs).where(eq(storageBlobs.tenantId, tid)),
+      db.delete(consentRecords).where(eq(consentRecords.tenantId, tid)),
+      db.delete(auditLogs).where(eq(auditLogs.tenantId, tid)),
+      db.delete(authTokens).where(eq(authTokens.tenantId, tid)),
+      db.delete(driveFolders).where(eq(driveFolders.tenantId, tid)),
+      db.delete(codingProblems).where(eq(codingProblems.tenantId, tid)),
+      db.delete(classroomPosts).where(eq(classroomPosts.tenantId, tid)),
+      db.delete(courses).where(eq(courses.tenantId, tid)),
+      db.delete(tests).where(eq(tests.tenantId, tid)),
+      db.delete(questions).where(eq(questions.tenantId, tid)),
+      db.delete(lessons).where(eq(lessons.tenantId, tid)),
+    ]);
+    await db.delete(users).where(eq(users.tenantId, tid));
+    await db.delete(tenants).where(eq(tenants.id, tid));
+  }
+  await db.delete(users).where(like(users.email, `%${suffix}%`));
+  await db.delete(schoolGroups).where(eq(schoolGroups.id, htGroupId));
+}
+
 test.before(async () => {
   await ensureSeeded();
+  await cleanupHardeningData();
+
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
       const addr = server.address();
@@ -83,8 +128,44 @@ test.before(async () => {
     });
   });
 
-  // Create synthetic users for all 5 roles in tenant_st_marys (since default demo accounts are removed)
   const now = new Date().toISOString();
+  await db.insert(schoolGroups).values({
+    id: htGroupId,
+    name: `Hardening Trust ${suffix}`,
+    createdAt: now,
+  });
+
+  await db.insert(tenants).values({
+    id: htTenantId,
+    name: `Hardening Academy ${suffix}`,
+    shortName: 'Hardening Academy',
+    subdomain: `hardening-${suffix}.classory.app`,
+    logoUrl: '',
+    primaryColor: '#1A6560',
+    accentColor: '#2BA89A',
+    coralColor: '#F4A582',
+    hideClassoryBranding: false,
+    aiEnabled: true,
+    plan: 'enterprise_premium',
+    allowSelfSignup: true,
+    proctoringEnabled: false,
+    proctoringRetentionDays: 30,
+    codeLoopEnabled: true,
+    groupId: htGroupId,
+    branchName: 'Main Campus',
+    isDemo: false,
+    privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+    termsOfServiceText: DEFAULT_TERMS_TEXT,
+    policyVersion: '2026.1',
+    createdAt: now,
+  });
+
+  await seedStarterWorkspaceForSchool({
+    tenantId: htTenantId,
+    schoolName: `Hardening Academy ${suffix}`,
+    adminName: 'Hardening Principal',
+  });
+
   const stuId = `u_ht_stu_${suffix}`;
   const parId = `u_ht_par_${suffix}`;
   const tchId = `u_ht_tch_${suffix}`;
@@ -93,17 +174,17 @@ test.before(async () => {
   roleUserIds.push(stuId, parId, tchId, priId, corId);
 
   const defs = [
-    { id: stuId, role: 'student' as const, name: 'Hardening Student', email: `stu.${suffix}@stmarys.in`, linkedStudentId: null, classLabel: 'Class 11' },
-    { id: parId, role: 'parent' as const, name: 'Hardening Parent', email: `par.${suffix}@stmarys.in`, linkedStudentId: stuId, classLabel: 'Parent · Class 11' },
-    { id: tchId, role: 'teacher' as const, name: 'Hardening Teacher', email: `tch.${suffix}@stmarys.in`, linkedStudentId: null, classLabel: 'Science' },
-    { id: priId, role: 'principal' as const, name: 'Hardening Principal', email: `pri.${suffix}@stmarys.in`, linkedStudentId: null, classLabel: 'All Classes' },
-    { id: corId, role: 'correspondent' as const, name: 'Hardening Correspondent', email: `cor.${suffix}@stmarys.in`, linkedStudentId: null, classLabel: 'Trust Office' },
+    { id: stuId, role: 'student' as const, name: 'Hardening Student', email: `stu.${suffix}@hardening.edu`, linkedStudentId: null, classLabel: 'Class 11' },
+    { id: parId, role: 'parent' as const, name: 'Hardening Parent', email: `par.${suffix}@hardening.edu`, linkedStudentId: stuId, classLabel: 'Parent · Class 11' },
+    { id: tchId, role: 'teacher' as const, name: 'Hardening Teacher', email: `tch.${suffix}@hardening.edu`, linkedStudentId: null, classLabel: 'Science' },
+    { id: priId, role: 'principal' as const, name: 'Hardening Principal', email: `pri.${suffix}@hardening.edu`, linkedStudentId: null, classLabel: 'All Classes' },
+    { id: corId, role: 'correspondent' as const, name: 'Hardening Correspondent', email: `cor.${suffix}@hardening.edu`, linkedStudentId: null, classLabel: 'Trust Office' },
   ];
 
   for (const d of defs) {
     await db.insert(users).values({
       id: d.id,
-      tenantId: 'tenant_st_marys',
+      tenantId: htTenantId,
       name: d.name,
       email: d.email,
       phone: '',
@@ -116,21 +197,10 @@ test.before(async () => {
       sessionVersion: 1,
       createdAt: now,
     });
-    if (d.role === 'student') {
-      await db.insert(gamificationStats).values({
-        id: `gam_ht_${suffix}`,
-        tenantId: 'tenant_st_marys',
-        userId: d.id,
-        xp: 100,
-        gamesWon: 0,
-        trophiesJson: '[]',
-        updatedAt: now,
-      });
-    }
     roleTokens[d.role] = signSessionToken(
       {
         id: d.id,
-        tenantId: 'tenant_st_marys',
+        tenantId: htTenantId,
         name: d.name,
         email: d.email,
         phone: '',
@@ -147,94 +217,39 @@ test.before(async () => {
 
 test.after(async () => {
   try {
-    await Promise.all([
-      db.delete(examAttempts).where(inArray(examAttempts.userId, roleUserIds)),
-      db.delete(examDrafts).where(inArray(examDrafts.userId, roleUserIds)),
-      db.delete(proctoringAttempts).where(like(proctoringAttempts.id, `proc_ht_${suffix}%`)),
-      db.delete(storageBlobs).where(like(storageBlobs.objectKey, `tenants/tenant_st_marys/proctoring/proc_ht_${suffix}%`)),
-      db.delete(consentRecords).where(eq(consentRecords.tenantId, 'tenant_st_marys')),
-      db.delete(auditLogs).where(eq(auditLogs.tenantId, 'tenant_st_marys')),
-      db.delete(authTokens).where(eq(authTokens.tenantId, 'tenant_st_marys')),
-      db.delete(gamificationStats).where(inArray(gamificationStats.userId, roleUserIds)),
-      db.delete(users).where(inArray(users.id, roleUserIds)),
-      db.delete(users).where(like(users.email, `%${suffix}%`)),
-      db.delete(auditLogs).where(eq(auditLogs.tenantId, freshTenantId)),
-      db.delete(authTokens).where(eq(authTokens.tenantId, freshTenantId)),
-      db.delete(users).where(eq(users.tenantId, freshTenantId)),
-      db.delete(tenants).where(eq(tenants.id, freshTenantId)),
-      db.delete(users).where(eq(users.tenantId, 'tenant_demo')),
-      db.delete(tenants).where(eq(tenants.id, 'tenant_demo')),
-      db
-        .update(tenants)
-        .set({
-          shortName: "St. Mary's",
-          policyVersion: '2026.1',
-          privacyPolicyText:
-            'This school workspace processes student academic records, practice completions, exam responses, and optional proctoring focus metadata solely for educational instruction under school administration control. Student data is isolated per school tenant, never sold or shared with third-party advertisers, and parents/administrators may export or erase student records upon request.',
-          termsOfServiceText:
-            'Access is limited to authorised students, parents, teachers, and school administrators of this institution. Uploaded materials must respect copyright, academic integrity rules apply during scheduled exams, and optional webcam proctoring runs only with explicit consent and without biometric face recognition.',
-        })
-        .where(eq(tenants.id, 'tenant_st_marys')),
-    ]);
+    await cleanupHardeningData();
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();
   }
 });
 
-test('DEMO_MODE gating: disabled by default (404), enabled only on isolated demo tenant', async () => {
-  const prevDemo = process.env.DEMO_MODE;
-  delete process.env.DEMO_MODE;
+test('Zero demo or default schools: startup seeds nothing and demo endpoints return 404', async () => {
+  resetSeedCheckForTest();
+  await ensureSeeded();
 
-  const offTenants = await requestJson('/api/public/tenants');
-  assert.equal(offTenants.status, 200);
-  assert.equal(offTenants.json.demoMode, false);
-  const listedIds = ((offTenants.json.tenants as Array<{ id: string }>) ?? []).map((t) => t.id);
+  const pubTenants = await requestJson('/api/public/tenants');
+  assert.equal(pubTenants.status, 200);
+  assert.equal(pubTenants.json.demoMode, undefined);
+  const listedIds = ((pubTenants.json.tenants as Array<{ id: string }>) ?? []).map((t) => t.id);
   assert.equal(listedIds.includes('tenant_demo'), false);
+  assert.equal(listedIds.includes('tenant_st_marys'), false);
+  assert.equal(listedIds.includes('tenant_lotus'), false);
 
-  const offDemoUsers = await requestJson('/api/public/demo-users?tenantId=tenant_st_marys');
+  const offDemoUsers = await requestJson(`/api/public/demo-users?tenantId=${htTenantId}`);
   assert.equal(offDemoUsers.status, 404);
 
   const offSwitch = await requestJson('/api/auth/demo-switch', {
     method: 'POST',
-    body: { userId: roleUserIds[0], tenantId: 'tenant_st_marys' },
+    body: { userId: roleUserIds[0], tenantId: htTenantId },
   });
   assert.equal(offSwitch.status, 404);
 
-  // Real tenants should not contain default demo accounts when DEMO_MODE is off
   const demoSeededUsers = await db
     .select({ id: users.id })
     .from(users)
     .where(inArray(users.email, ['priya@stmarys.in', 'principal@stmarys.in', 'principal@lotuspublic.in']));
   assert.equal(demoSeededUsers.length, 0);
-
-  // When DEMO_MODE=true, demo switch works ONLY on tenant_demo, never on real school tenants
-  process.env.DEMO_MODE = 'true';
-  try {
-    await seedDemoTenant();
-    resetSeedCheckForTest();
-
-    const onRealTenant = await requestJson('/api/auth/demo-switch', {
-      method: 'POST',
-      body: { userId: roleUserIds[0], tenantId: 'tenant_st_marys' },
-    });
-    assert.equal(onRealTenant.status, 403);
-
-    const onDemoUsers = await requestJson('/api/public/demo-users?tenantId=tenant_demo');
-    assert.equal(onDemoUsers.status, 200);
-    const demoList = (onDemoUsers.json.users as Array<{ id: string }>) ?? [];
-    assert.ok(demoList.length >= 2);
-
-    const onDemoSwitch = await requestJson('/api/auth/demo-switch', {
-      method: 'POST',
-      body: { userId: demoList[0].id, tenantId: 'tenant_demo' },
-    });
-    assert.equal(onDemoSwitch.status, 200);
-    assert.ok(onDemoSwitch.json.token);
-  } finally {
-    if (prevDemo === undefined) delete process.env.DEMO_MODE;
-    else process.env.DEMO_MODE = prevDemo;
-  }
 });
 
 test('Auth lifecycle: bootstrap-admin lock, signup verification, password reset, logout-all, expired session, CSV import & parent link', async () => {
@@ -367,7 +382,7 @@ test('Auth lifecycle: bootstrap-admin lock, signup verification, password reset,
     method: 'POST',
     token: roleTokens.teacher,
     body: {
-      csv: `name,email,phone,classLabel,parentEmail\nMeera Nair,meera.${suffix}@stmarys.in,+919842100099,Class 10A,parent.meera.${suffix}@stmarys.in`,
+      csv: `name,email,phone,classLabel,parentEmail\nMeera Nair,meera.${suffix}@hardening.edu,+919842100099,Class 10A,parent.meera.${suffix}@hardening.edu`,
     },
   });
   assert.equal(csvImport.status, 201);
@@ -381,7 +396,7 @@ test('Auth lifecycle: bootstrap-admin lock, signup verification, password reset,
     body: {
       studentId: createdList[0].id,
       parentName: 'Suresh Nair',
-      parentEmail: `suresh.nair.${suffix}@stmarys.in`,
+      parentEmail: `suresh.nair.${suffix}@hardening.edu`,
       parentPhone: '+91 98421 00098',
     },
   });
@@ -401,7 +416,7 @@ test('Minor privacy: consent records, editable legal terms, student export/delet
   });
   assert.equal(policyRes.status, 200);
 
-  const legalPublic = await requestJson('/api/public/legal?tenantId=tenant_st_marys');
+  const legalPublic = await requestJson(`/api/public/legal?tenantId=${htTenantId}`);
   assert.equal(legalPublic.status, 200);
   assert.equal(legalPublic.json.policyVersion, '2026.2');
   assert.match(String(legalPublic.json.privacyPolicyText), new RegExp(suffix));
@@ -424,10 +439,10 @@ test('Minor privacy: consent records, editable legal terms, student export/delet
   // 3. Seed expired proctoring snapshot (DB + Postgres storage_blobs fallback) and test Cloud Scheduler cleanup
   const oldDate = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
   const procId = `proc_ht_${suffix}_expired`;
-  const blobKey = `tenants/tenant_st_marys/proctoring/${procId}/snap1.jpg`;
+  const blobKey = `tenants/${htTenantId}/proctoring/${procId}/snap1.jpg`;
   await db.insert(storageBlobs).values({
     objectKey: blobKey,
-    tenantId: 'tenant_st_marys',
+    tenantId: htTenantId,
     mimeType: 'image/jpeg',
     dataBase64: Buffer.from('test-jpeg-data').toString('base64'),
     retentionExpiresAt: oldDate,
@@ -435,9 +450,9 @@ test('Minor privacy: consent records, editable legal terms, student export/delet
   });
   await db.insert(proctoringAttempts).values({
     id: procId,
-    tenantId: 'tenant_st_marys',
-    examId: 'test_seed_1',
-    examTitle: 'Seed Exam',
+    tenantId: htTenantId,
+    examId: htTestId,
+    examTitle: 'Baseline STEM Diagnostic Quiz',
     userId: roleUserIds[0],
     studentName: 'Hardening Student',
     consentGiven: true,
@@ -489,7 +504,6 @@ test('Minor privacy: consent records, editable legal terms, student export/delet
 });
 
 test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all roles, and dist secret scan', async () => {
-  // 1. Helmet headers + CORS allowlist vs rejection
   const allowedCors = await fetch(`${baseUrl}/api/public/tenants`, {
     headers: { Origin: 'https://classory.app' },
   });
@@ -504,14 +518,12 @@ test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all r
   assert.equal(blockedCors.status, 403);
   assert.equal(blockedCors.headers.get('access-control-allow-origin'), null);
 
-  // 2. Zod validation rejects malformed input with 400
   const invalidLogin = await requestJson('/api/auth/login', {
     method: 'POST',
     body: { identifier: '', password: '' },
   });
   assert.equal(invalidLogin.status, 400);
 
-  // 3. Full RBAC matrix across anon, student, parent, teacher, principal, correspondent on sensitive routes
   const matrix: Array<{
     path: string;
     method: string;
@@ -552,13 +564,13 @@ test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all r
     },
   ];
 
-  // Ensure a live student token (since roleUserIds[0] was deleted in privacy test above)
+  const rbacStuId = `u_rbac_stu_${suffix}`;
   const freshStudentToken = signSessionToken(
     {
-      id: `u_rbac_stu_${suffix}`,
-      tenantId: 'tenant_st_marys',
+      id: rbacStuId,
+      tenantId: htTenantId,
       name: 'RBAC Student',
-      email: `rbac.stu.${suffix}@stmarys.in`,
+      email: `rbac.stu.${suffix}@hardening.edu`,
       phone: '',
       role: 'student',
       classLabel: 'Class 11',
@@ -566,12 +578,11 @@ test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all r
     },
     1
   );
-  // Insert synthetic RBAC student row so DB session check succeeds
   await db.insert(users).values({
-    id: `u_rbac_stu_${suffix}`,
-    tenantId: 'tenant_st_marys',
+    id: rbacStuId,
+    tenantId: htTenantId,
     name: 'RBAC Student',
-    email: `rbac.stu.${suffix}@stmarys.in`,
+    email: `rbac.stu.${suffix}@hardening.edu`,
     phone: '',
     passwordHash: hashPassword('RbacPass#2026'),
     role: 'student',
@@ -582,7 +593,7 @@ test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all r
     sessionVersion: 1,
     createdAt: new Date().toISOString(),
   });
-  roleUserIds.push(`u_rbac_stu_${suffix}`);
+  roleUserIds.push(rbacStuId);
 
   const actorTokens: Record<'anon' | 'student' | 'parent' | 'teacher' | 'principal' | 'correspondent', string | undefined> = {
     anon: undefined,
@@ -607,7 +618,6 @@ test('Security matrix: helmet, CORS allowlist, Zod validation, RBAC across all r
     }
   }
 
-  // 4. Secret scan on production bundle (passes cleanly when dist exists)
   const scan = await scanDistBundle();
   assert.equal(scan.findings.length, 0, `Bundle scan flagged findings: ${JSON.stringify(scan.findings)}`);
 });
@@ -619,29 +629,29 @@ test('Reliability: /healthz DB check, exam draft autosave/resume, and idempotent
   assert.equal(health.json.db, 'connected');
 
   const stuToken = roleTokens.teacher;
-  const saveDraft = await requestJson('/api/exams/test_unit_3_9a/draft', {
+  const saveDraft = await requestJson(`/api/exams/${htTestId}/draft`, {
     method: 'PUT',
     token: stuToken,
     body: {
-      answers: { qb_cr_1: 'Thermal decomposition reaction' },
+      answers: { [htQuestionId]: 'Thermal decomposition reaction' },
       tabSwitches: 1,
     },
   });
   assert.equal(saveDraft.status, 200);
 
-  const resumeDraft = await requestJson('/api/exams/test_unit_3_9a/draft', { token: stuToken });
+  const resumeDraft = await requestJson(`/api/exams/${htTestId}/draft`, { token: stuToken });
   assert.equal(resumeDraft.status, 200);
   const draft = resumeDraft.json.draft as { answers: Record<string, string>; tabSwitches: number } | null;
   assert.ok(draft);
-  assert.equal(draft.answers.qb_cr_1, 'Thermal decomposition reaction');
+  assert.equal(draft.answers[htQuestionId], 'Thermal decomposition reaction');
   assert.equal(draft.tabSwitches, 1);
 
   const idemKey = `idem_ht_${suffix}`;
-  const firstSubmit = await requestJson('/api/exams/test_unit_3_9a/submit', {
+  const firstSubmit = await requestJson(`/api/exams/${htTestId}/submit`, {
     method: 'POST',
     token: stuToken,
     body: {
-      answers: { qb_cr_1: 'Thermal decomposition reaction' },
+      answers: { [htQuestionId]: 'Thermal decomposition reaction' },
       tabSwitches: 1,
       idempotencyKey: idemKey,
     },
@@ -649,11 +659,11 @@ test('Reliability: /healthz DB check, exam draft autosave/resume, and idempotent
   assert.equal(firstSubmit.status, 201);
   assert.equal(firstSubmit.json.idempotentReplay, false);
 
-  const dupSubmit = await requestJson('/api/exams/test_unit_3_9a/submit', {
+  const dupSubmit = await requestJson(`/api/exams/${htTestId}/submit`, {
     method: 'POST',
     token: stuToken,
     body: {
-      answers: { qb_cr_1: 'Thermal decomposition reaction' },
+      answers: { [htQuestionId]: 'Thermal decomposition reaction' },
       tabSwitches: 1,
       idempotencyKey: idemKey,
     },

@@ -158,7 +158,7 @@ export const QuestionBankPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowAdd((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
+          className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           Add question
@@ -247,13 +247,13 @@ export const QuestionBankPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAdd(false)}
-              className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold cursor-pointer"
+              className="classory-btn rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+              className="classory-btn rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               Save to Question Bank
             </button>

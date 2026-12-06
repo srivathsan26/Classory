@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, ArrowUp, BookOpen, Check, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { ClayMessage } from '../shared/types';
@@ -170,7 +171,7 @@ export const ClayAiPage: React.FC = () => {
                     type="button"
                     disabled={sending || !tenant?.aiEnabled}
                     onClick={() => void sendQuestion(prompt)}
-                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-900)] hover:bg-[var(--teal-50)]/60 cursor-pointer disabled:opacity-50 text-left"
+                    className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-900)] hover:bg-[var(--teal-50)]/60 cursor-pointer disabled:opacity-50 text-left"
                   >
                     {prompt}
                   </button>
@@ -179,8 +180,11 @@ export const ClayAiPage: React.FC = () => {
             </div>
           ) : (
             messages.map((m) => (
-              <div
+              <motion.div
                 key={m.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 className={`flex flex-col ${m.role === 'student' ? 'items-end' : 'items-start'}`}
               >
                 <div
@@ -197,7 +201,7 @@ export const ClayAiPage: React.FC = () => {
                     Source: {m.sourceLesson}
                   </span>
                 )}
-              </div>
+              </motion.div>
             ))
           )}
           <div ref={bottomRef} />
@@ -228,12 +232,17 @@ export const ClayAiPage: React.FC = () => {
         )}
 
         {/* Wireframe "+" Lesson Context Popover */}
-        {contextMenuOpen && (
-          <div
-            role="dialog"
-            aria-label="Choose a teacher lesson as context"
-            className="absolute bottom-[74px] left-4 right-4 sm:right-auto sm:w-96 rounded-2xl border border-[var(--grey-border)] bg-white p-3 shadow-lg z-20 space-y-1.5 max-h-64 overflow-y-auto"
-          >
+        <AnimatePresence>
+          {contextMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              role="dialog"
+              aria-label="Choose a teacher lesson as context"
+              className="absolute bottom-[74px] left-4 right-4 sm:right-auto sm:w-96 rounded-2xl border border-[var(--grey-border)] bg-white p-3 shadow-lg z-20 space-y-1.5 max-h-64 overflow-y-auto"
+            >
             <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-[var(--grey-text)]">
               <span>Attach chapter or note context</span>
               <button
@@ -277,8 +286,9 @@ export const ClayAiPage: React.FC = () => {
                 );
               })
             )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Wireframe Page 8 Bottom Pill Composer (+ button · input · send arrow) */}
         <form
@@ -295,7 +305,7 @@ export const ClayAiPage: React.FC = () => {
               onClick={() => setContextMenuOpen((o) => !o)}
               aria-label="Attach lesson context"
               title="Choose a teacher lesson or chapter"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+              className={`classory-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full cursor-pointer disabled:opacity-50 ${
                 selectedLesson || contextMenuOpen
                   ? 'bg-[var(--teal-900)] text-white'
                   : 'bg-white border border-[var(--grey-border)] text-[var(--ink)] hover:bg-[var(--teal-50)]'
@@ -321,7 +331,7 @@ export const ClayAiPage: React.FC = () => {
               type="submit"
               disabled={sending || !input.trim() || !tenant?.aiEnabled}
               aria-label="Send message to Clay AI"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--teal-900)] text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
+              className="classory-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--teal-900)] text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
             >
               <ArrowUp className="h-4 w-4" />
             </button>

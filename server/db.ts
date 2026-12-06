@@ -7,10 +7,10 @@ import {
   courseProgress,
   courses,
   examAttempts,
-  gamificationStats,
   gradingSubmissions,
   learningPaths,
   lessons,
+  practiceCompletions,
   questions,
   studentAlerts,
   tenants,
@@ -27,7 +27,6 @@ import type {
   DifficultyLevel,
   ExamAttemptSummary,
   ExamSettings,
-  GamificationOverview,
   GeneratedTest,
   GradingReportData,
   LearningPathItem,
@@ -38,6 +37,7 @@ import type {
   PrincipalOverviewData,
   QuestionBankItem,
   QuestionType,
+  StudentStandingOverview,
   TenantBranding,
   UserProfile,
   UserRole,
@@ -78,7 +78,6 @@ export function mapTenantRow(row: typeof tenants.$inferSelect): TenantBranding {
     codeLoopEnabled: row.codeLoopEnabled === undefined ? true : Boolean(row.codeLoopEnabled),
     groupId: row.groupId ?? '',
     branchName: row.branchName || 'Main campus',
-    isDemo: Boolean(row.isDemo),
     privacyPolicyText: row.privacyPolicyText ?? '',
     termsOfServiceText: row.termsOfServiceText ?? '',
     policyVersion: row.policyVersion || '2026.1',
@@ -138,20 +137,6 @@ export async function getAllTenants(): Promise<TenantBranding[]> {
   }
 }
 
-export async function getDemoUsersForTenant(tenantId: string): Promise<UserProfile[]> {
-  try {
-    const rows = await db
-      .select()
-      .from(users)
-      .where(eq(users.tenantId, tenantId))
-      .orderBy(asc(users.createdAt));
-    return rows.map(mapUserRow);
-  } catch (error) {
-    console.error('Database query failed in getDemoUsersForTenant:', error);
-    throw new Error('Failed to load demo users.', { cause: error });
-  }
-}
-
 export async function getDailyPracticeQuestions(tenantId: string): Promise<PracticeQuestion[]> {
   try {
     const rows = await db
@@ -183,71 +168,155 @@ export async function getPrincipalOverview(
   tenantId: string,
   range: 'week' | 'month'
 ): Promise<PrincipalOverviewData> {
-  const isLotus = tenantId === 'tenant_lotus';
-  const multiplier = range === 'month' ? 4 : 1;
+  try {
+    const [tenant, tenantStudents, tenantTests, attempts, practices, alerts] = await Promise.all([
+      getTenantById(tenantId),
+      db
+        .select()
+        .from(users)
+        .where(and(eq(users.tenantId, tenantId), eq(users.role, 'student'))),
+      db.select().from(tests).where(eq(tests.tenantId, tenantId)),
+      db.select().from(examAttempts).where(eq(examAttempts.tenantId, tenantId)),
+      db.select().from(practiceCompletions).where(eq(practiceCompletions.tenantId, tenantId)),
+      db.select().from(studentAlerts).where(eq(studentAlerts.tenantId, tenantId)),
+    ]);
 
-  if (isLotus) {
+    const cutoffMs = Date.now() - (range === 'month' ? 30 : 7) * 24 * 60 * 60 * 1000;
+    const recentPractices = practices.filter((p) => Date.parse(p.createdAt) >= cutoffMs);
+    const recentAttempts = attempts.filter((a) => Date.parse(a.submittedAt) >= cutoffMs);
+
+    const activeStudentSet = new Set<string>([
+      ...recentPractices.map((p) => p.userId),
+      ...recentAttempts.map((a) => a.userId),
+    ]);
+
+    const studentCount = tenantStudents.length;
+    const practisingPercent =
+      studentCount > 0 ? Math.min(100, Math.round((activeStudentSet.size / studentCount) * 100)) : 0;
+
+    // Group students by classLabel
+    const classStudentMap = new Map<string, string[]>();
+    for (const st of tenantStudents) {
+      const label = st.classLabel?.trim() || 'General';
+      const arr = classStudentMap.get(label) ?? [];
+      arr.push(st.id);
+      classStudentMap.set(label, arr);
+    }
+
+    const practiceByClassRaw = Array.from(classStudentMap.entries()).map(([classLabel, ids]) => {
+      const activeInClass = ids.filter((id) => activeStudentSet.has(id)).length;
+      const classPractices = recentPractices.filter((p) => ids.includes(p.userId));
+      const avgPracticePct =
+        classPractices.length > 0
+          ? Math.round(
+              (classPractices.reduce((sum, p) => sum + (p.total > 0 ? (p.score / p.total) * 100 : 0), 0) /
+                classPractices.length)
+            )
+          : ids.length > 0
+          ? Math.round((activeInClass / ids.length) * 100)
+          : 0;
+      return { classLabel, percent: avgPracticePct };
+    });
+
+    const lowestPct = practiceByClassRaw.length > 0 ? Math.min(...practiceByClassRaw.map((c) => c.percent)) : -1;
+    const practiceByClass = practiceByClassRaw.map((c) => ({
+      ...c,
+      isWeakest: practiceByClassRaw.length > 1 && c.percent === lowestPct && c.percent < 70,
+    }));
+
+    const studentById = new Map(tenantStudents.map((s) => [s.id, s]));
+    const testById = new Map(tenantTests.map((t) => [t.id, t]));
+    const bucketMap = new Map<string, { sumPct: number; count: number; flagged: number }>();
+
+    for (const att of attempts) {
+      const test = testById.get(att.testId);
+      const stu = studentById.get(att.userId);
+      const classLabel = test?.classLabel || stu?.classLabel || 'General';
+      const subject = test?.subject || 'Assessment';
+      const key = `${classLabel} · ${subject}`;
+      const existing = bucketMap.get(key) ?? { sumPct: 0, count: 0, flagged: 0 };
+      existing.sumPct += att.percentage;
+      existing.count += 1;
+      if (att.percentage < 60) existing.flagged += 1;
+      bucketMap.set(key, existing);
+    }
+
+    const classRows = Array.from(bucketMap.entries()).map(([classSubject, stat]) => {
+      const avgPercent = Math.round(stat.sumPct / Math.max(1, stat.count));
+      return {
+        classSubject,
+        avgPercent,
+        statusLabel: stat.flagged > 0 ? `${stat.flagged} flagged` : 'On track',
+        flaggedCount: stat.flagged,
+      };
+    });
+
+    const flaggedToday = classRows
+      .filter((r) => r.flaggedCount > 0)
+      .map((r) => ({ classSubject: r.classSubject, flaggedCount: r.flaggedCount }));
+
+    const needAttentionSet = new Set<string>([
+      ...attempts.filter((a) => a.percentage < 60).map((a) => a.userId),
+      ...alerts.map((al) => al.studentId),
+    ]);
+
+    const avgAllAttempts =
+      attempts.length > 0
+        ? Math.round(attempts.reduce((s, a) => s + a.percentage, 0) / attempts.length)
+        : 0;
+
+    let branches: PrincipalOverviewData['branches'] = [
+      {
+        name: tenant?.branchName || tenant?.shortName || 'Main campus',
+        practisingPercent,
+        avgPercent: avgAllAttempts,
+        activeStudents: studentCount,
+      },
+    ];
+
+    if (tenant?.groupId) {
+      const groupTenants = await db
+        .select()
+        .from(tenants)
+        .where(eq(tenants.groupId, tenant.groupId))
+        .orderBy(asc(tenants.createdAt));
+      if (groupTenants.length > 1) {
+        const branchIds = groupTenants.map((g) => g.id);
+        const [allStu, allAtt] = await Promise.all([
+          db.select().from(users).where(and(inArray(users.tenantId, branchIds), eq(users.role, 'student'))),
+          db.select().from(examAttempts).where(inArray(examAttempts.tenantId, branchIds)),
+        ]);
+        branches = groupTenants.map((g) => {
+          const bStu = allStu.filter((s) => s.tenantId === g.id);
+          const bAtt = allAtt.filter((a) => a.tenantId === g.id);
+          const bActive = new Set(bAtt.map((a) => a.userId)).size;
+          const bAvg = bAtt.length > 0 ? Math.round(bAtt.reduce((s, a) => s + a.percentage, 0) / bAtt.length) : 0;
+          return {
+            name: g.branchName || g.shortName,
+            practisingPercent: bStu.length > 0 ? Math.round((bActive / bStu.length) * 100) : 0,
+            avgPercent: bAvg,
+            activeStudents: bStu.length,
+          };
+        });
+      }
+    }
+
     return {
       range,
       kpis: {
-        practisingPercent: range === 'month' ? 82 : 79,
-        testsTaken: 64 * multiplier,
-        needAttention: 19,
+        practisingPercent,
+        testsTaken: recentAttempts.length,
+        needAttention: needAttentionSet.size,
       },
-      practiceByClass: [
-        { classLabel: '8A', percent: 81, isWeakest: false },
-        { classLabel: '9A', percent: 74, isWeakest: false },
-        { classLabel: '9B', percent: 54, isWeakest: true },
-        { classLabel: '10A', percent: 88, isWeakest: false },
-        { classLabel: '10B', percent: 79, isWeakest: false },
-      ],
-      flaggedToday: [
-        { classSubject: '9B · Algebra', flaggedCount: 5 },
-        { classSubject: '10B · Science', flaggedCount: 4 },
-      ],
-      classRows: [
-        { classSubject: '10A · Maths', avgPercent: 78, statusLabel: 'On track', flaggedCount: 0 },
-        { classSubject: '9B · Algebra', avgPercent: 54, statusLabel: '5 flagged', flaggedCount: 5 },
-        { classSubject: '10B · Science', avgPercent: 64, statusLabel: '4 flagged', flaggedCount: 4 },
-      ],
-      branches: [{ name: 'Lotus Main Campus', practisingPercent: 79, avgPercent: 72, activeStudents: 640 }],
+      practiceByClass,
+      flaggedToday,
+      classRows,
+      branches,
     };
+  } catch (error) {
+    console.error('Database query failed in getPrincipalOverview:', error);
+    throw new Error('Failed to load principal overview.', { cause: error });
   }
-
-  return {
-    range,
-    kpis: {
-      practisingPercent: range === 'month' ? 89 : 86,
-      testsTaken: 128 * multiplier,
-      needAttention: range === 'month' ? 29 : 37,
-    },
-    practiceByClass: [
-      { classLabel: '9A', percent: 78, isWeakest: false },
-      { classLabel: '9B', percent: 84, isWeakest: false },
-      { classLabel: '10A', percent: 71, isWeakest: false },
-      { classLabel: '10B', percent: 58, isWeakest: true },
-      { classLabel: '11 · NEET', percent: 88, isWeakest: false },
-      { classLabel: '11 · JEE', percent: 82, isWeakest: false },
-      { classLabel: '12A', percent: 76, isWeakest: false },
-    ],
-    flaggedToday: [
-      { classSubject: '10B · Maths', flaggedCount: 6 },
-      { classSubject: '11 · NEET', flaggedCount: 9 },
-      { classSubject: '9A · Science', flaggedCount: 4 },
-    ],
-    classRows: [
-      { classSubject: '10A · Maths', avgPercent: 71, statusLabel: 'On track', flaggedCount: 0 },
-      { classSubject: '10B · Maths', avgPercent: 58, statusLabel: '6 flagged', flaggedCount: 6 },
-      { classSubject: '11 · NEET Physics', avgPercent: 68, statusLabel: '9 flagged', flaggedCount: 9 },
-      { classSubject: '9A · Science', avgPercent: 64, statusLabel: '4 flagged', flaggedCount: 4 },
-    ],
-    branches: [
-      { name: 'Main campus', practisingPercent: 86, avgPercent: 74, activeStudents: 1120 },
-      { name: 'Branch 2 · North', practisingPercent: 81, avgPercent: 70, activeStudents: 680 },
-      { name: 'Branch 3 · Town', practisingPercent: 77, avgPercent: 66, activeStudents: 540 },
-      { name: 'Branch 4 · Girls', practisingPercent: 91, avgPercent: 79, activeStudents: 790 },
-    ],
-  };
 }
 
 export async function getParentOverview(tenantId: string, user: UserProfile): Promise<ParentOverviewData> {
@@ -697,183 +766,171 @@ export async function getLearningPathsForTenantUser(
   }
 }
 
-const TROPHY_CATALOG = [
-  { id: 'first_win', title: 'Logic Starter', description: 'Won your first brain game challenge' },
-  { id: 'streak_14', title: '14-Day Habit', description: 'Maintained a 14+ day daily practice streak' },
-  { id: 'sudoku_pro', title: 'Sudoku Solver', description: 'Completed a 4x4 Science Sudoku cleanly' },
-  { id: 'memory_ace', title: 'Element Memory Ace', description: 'Matched all chemistry pairs in Memory Match' },
-  { id: 'xp_500', title: '500 XP Scholar', description: 'Reached 500+ total XP on your school leaderboard' },
-];
-
-export async function getGamificationOverview(
+export async function getStudentStanding(
   tenantId: string,
   user: UserProfile
-): Promise<GamificationOverview> {
+): Promise<StudentStandingOverview> {
   try {
-    let rows = await db
-      .select()
-      .from(gamificationStats)
-      .where(and(eq(gamificationStats.tenantId, tenantId), eq(gamificationStats.userId, user.id)));
-
-    if (!rows[0]) {
-      const now = new Date().toISOString();
-      const initialTrophies = user.streakDays >= 14 ? ['streak_14'] : [];
-      const initialXp = Math.max(80, user.streakDays * 15);
-      await db.insert(gamificationStats).values({
-        id: `gam_${crypto.randomUUID().slice(0, 8)}`,
-        tenantId,
-        userId: user.id,
-        xp: initialXp,
-        gamesWon: 0,
-        trophiesJson: JSON.stringify(initialTrophies),
-        updatedAt: now,
-      });
-      rows = await db
-        .select()
-        .from(gamificationStats)
-        .where(and(eq(gamificationStats.tenantId, tenantId), eq(gamificationStats.userId, user.id)));
-    }
-
-    const row = rows[0];
-    const xp = row.xp;
-    const gamesWon = row.gamesWon;
-    const earnedIds = new Set(JSON.parse(row.trophiesJson || '[]') as string[]);
-    if (user.streakDays >= 14) earnedIds.add('streak_14');
-    if (xp >= 500) earnedIds.add('xp_500');
-
-    const [peerUsers, peerStats] = await Promise.all([
+    const [peerUsers, peerPractices, peerAttempts] = await Promise.all([
       db.select().from(users).where(and(eq(users.tenantId, tenantId), eq(users.role, 'student'))),
-      db.select().from(gamificationStats).where(eq(gamificationStats.tenantId, tenantId)),
+      db.select().from(practiceCompletions).where(eq(practiceCompletions.tenantId, tenantId)),
+      db.select().from(examAttempts).where(eq(examAttempts.tenantId, tenantId)),
     ]);
 
-    const xpByUserId = new Map(peerStats.map((s) => [s.userId, s.xp]));
-
-    const syntheticPeers =
-      tenantId === 'tenant_lotus'
-        ? [
-            { userId: 'peer_ananya', name: 'Ananya P', classLabel: 'Class 10', xp: 310, streakDays: 12 },
-            { userId: 'peer_rohan', name: 'Rohan S', classLabel: 'Class 10', xp: 185, streakDays: 7 },
-          ]
-        : [
-            { userId: 'peer_divya', name: 'Divya R', classLabel: 'Class 11', xp: 485, streakDays: 21 },
-            { userId: 'peer_karthik', name: 'Karthik M', classLabel: 'Class 11', xp: 390, streakDays: 14 },
-            { userId: 'peer_sanjay', name: 'Sanjay K', classLabel: 'Class 9A', xp: 245, streakDays: 5 },
-          ];
+    const pointsMap = new Map<string, number>();
+    for (const p of peerPractices) {
+      pointsMap.set(p.userId, (pointsMap.get(p.userId) ?? 0) + p.score * 10 + 10);
+    }
+    for (const a of peerAttempts) {
+      pointsMap.set(a.userId, (pointsMap.get(a.userId) ?? 0) + Math.round(a.percentage / 2));
+    }
 
     const leaderboardMap = new Map<
       string,
-      { userId: string; name: string; classLabel: string; xp: number; streakDays: number }
+      { userId: string; name: string; classLabel: string; points: number; streakDays: number }
     >();
+
     for (const pu of peerUsers) {
+      const pts = (pointsMap.get(pu.id) ?? 0) + pu.streakDays * 10;
       leaderboardMap.set(pu.id, {
         userId: pu.id,
         name: pu.name,
         classLabel: pu.classLabel,
-        xp: xpByUserId.get(pu.id) ?? pu.streakDays * 15 + 60,
+        points: pts,
         streakDays: pu.streakDays,
       });
     }
-    for (const sp of syntheticPeers) {
-      if (!leaderboardMap.has(sp.userId)) leaderboardMap.set(sp.userId, sp);
+
+    if (!leaderboardMap.has(user.id)) {
+      const selfPts = (pointsMap.get(user.id) ?? 0) + user.streakDays * 10;
+      leaderboardMap.set(user.id, {
+        userId: user.id,
+        name: user.name,
+        classLabel: user.classLabel,
+        points: selfPts,
+        streakDays: user.streakDays,
+      });
     }
 
-    const leaderboard = Array.from(leaderboardMap.values()).sort((a, b) => b.xp - a.xp);
+    const leaderboard = Array.from(leaderboardMap.values()).sort((a, b) => b.points - a.points);
     const rankIdx = leaderboard.findIndex((item) => item.userId === user.id);
+    const selfPoints = leaderboardMap.get(user.id)?.points ?? 0;
 
     return {
-      xp,
+      points: selfPoints,
       streakDays: user.streakDays,
-      gamesWon,
       rank: rankIdx >= 0 ? rankIdx + 1 : 1,
-      trophies: TROPHY_CATALOG.map((t) => ({
-        ...t,
-        earned: earnedIds.has(t.id),
-      })),
       leaderboard,
     };
   } catch (error) {
-    console.error('Database query failed in getGamificationOverview:', error);
-    throw new Error('Failed to load gamification overview.', { cause: error });
+    console.error('Database query failed in getStudentStanding:', error);
+    throw new Error('Failed to load student standing.', { cause: error });
   }
 }
 
 export async function getDeepAnalytics(tenantId: string): Promise<DeepAnalyticsData> {
   try {
-    const [recentExamAttempts, alerts] = await Promise.all([
+    const [recentExamAttempts, alerts, tenantTests, practices, tenantStudents] = await Promise.all([
       getExamAttemptsForTenant(tenantId),
       db.select({ studentId: studentAlerts.studentId }).from(studentAlerts).where(eq(studentAlerts.tenantId, tenantId)),
+      db.select().from(tests).where(eq(tests.tenantId, tenantId)),
+      db.select().from(practiceCompletions).where(eq(practiceCompletions.tenantId, tenantId)),
+      db.select().from(users).where(and(eq(users.tenantId, tenantId), eq(users.role, 'student'))),
     ]);
 
     const alertedSet = new Set(alerts.map((a) => a.studentId));
-    const isLotus = tenantId === 'tenant_lotus';
-    const chapterHeatmap = isLotus
-      ? [
-          { subject: 'Maths', chapter: 'Trigonometric Identities', classLabel: 'Class 10A', masteryPercent: 84, attempts: 42, flagged: false },
-          { subject: 'Maths', chapter: 'Quadratic Equations', classLabel: 'Class 9B', masteryPercent: 52, attempts: 38, flagged: true },
-          { subject: 'Science', chapter: 'Electricity & Circuits', classLabel: 'Class 10B', masteryPercent: 64, attempts: 36, flagged: false },
-        ]
-      : [
-          { subject: 'Chemistry', chapter: 'Chemical reactions', classLabel: 'Class 11', masteryPercent: 81, attempts: 64, flagged: false },
-          { subject: 'Physics', chapter: 'Motion under Gravity', classLabel: 'Class 11', masteryPercent: 68, attempts: 58, flagged: false },
-          { subject: 'Science', chapter: 'Structure of the atom', classLabel: 'Class 9A', masteryPercent: 49, attempts: 52, flagged: true },
-          { subject: 'Maths', chapter: 'Quadratic & Coordinate Geometry', classLabel: 'Class 10B', masteryPercent: 56, attempts: 49, flagged: true },
-          { subject: 'Science', chapter: 'Light · Reflection & Refraction', classLabel: 'Class 9A', masteryPercent: 78, attempts: 52, flagged: false },
-        ];
+    const testById = new Map(tenantTests.map((t) => [t.id, t]));
+    const studentById = new Map(tenantStudents.map((s) => [s.id, s]));
 
-    const earlyWarningList = isLotus
-      ? [
-          {
-            studentId: 'u_lotus_warn_1',
-            studentName: 'Meera N',
-            classLabel: 'Class 9B',
-            avgPercent: 46,
-            weakestChapter: 'Quadratic Equations',
-            missedPracticeDays: 5,
-            alertSent: alertedSet.has('u_lotus_warn_1'),
-          },
-          {
-            studentId: 'u_lotus_warn_2',
-            studentName: 'Vikram D',
-            classLabel: 'Class 10B',
-            avgPercent: 54,
-            weakestChapter: 'Electricity & Circuits',
-            missedPracticeDays: 3,
-            alertSent: alertedSet.has('u_lotus_warn_2'),
-          },
-        ]
-      : [
-          {
-            studentId: 'u_student_sanjay',
-            studentName: 'Sanjay K',
-            classLabel: 'Class 9A',
-            avgPercent: 44,
-            weakestChapter: 'Structure of the atom',
-            missedPracticeDays: 6,
-            alertSent: alertedSet.has('u_student_sanjay'),
-          },
-          {
-            studentId: 'u_warn_aravind',
-            studentName: 'Aravind T',
-            classLabel: 'Class 10B',
-            avgPercent: 51,
-            weakestChapter: 'Quadratic & Coordinate Geometry',
-            missedPracticeDays: 4,
-            alertSent: alertedSet.has('u_warn_aravind'),
-          },
-          {
-            studentId: 'u_warn_harini',
-            studentName: 'Harini P',
-            classLabel: 'Class 11 · NEET',
-            avgPercent: 57,
-            weakestChapter: 'Motion under Gravity',
-            missedPracticeDays: 3,
-            alertSent: alertedSet.has('u_warn_harini'),
-          },
-        ];
+    const chapterAgg = new Map<
+      string,
+      { subject: string; chapter: string; classLabel: string; sumPct: number; attempts: number }
+    >();
 
-    const avgMastery = Math.round(
-      chapterHeatmap.reduce((acc, c) => acc + c.masteryPercent, 0) / Math.max(1, chapterHeatmap.length)
-    );
+    for (const att of recentExamAttempts) {
+      const t = testById.get(att.testId);
+      const subject = t?.subject || 'General';
+      const chapter = t?.chapter || att.testTitle;
+      const classLabel = t?.classLabel || studentById.get(att.userId)?.classLabel || 'All Classes';
+      const key = `${subject}::${chapter}`;
+      const cur = chapterAgg.get(key) ?? { subject, chapter, classLabel, sumPct: 0, attempts: 0 };
+      cur.sumPct += att.percentage;
+      cur.attempts += 1;
+      chapterAgg.set(key, cur);
+    }
+
+    for (const p of practices) {
+      const pct = p.total > 0 ? Math.round((p.score / p.total) * 100) : 0;
+      const classLabel = studentById.get(p.userId)?.classLabel || 'All Classes';
+      const key = `Daily Practice::${p.chapter}`;
+      const cur = chapterAgg.get(key) ?? {
+        subject: 'Daily Quiz',
+        chapter: p.chapter,
+        classLabel,
+        sumPct: 0,
+        attempts: 0,
+      };
+      cur.sumPct += pct;
+      cur.attempts += 1;
+      chapterAgg.set(key, cur);
+    }
+
+    const chapterHeatmap = Array.from(chapterAgg.values()).map((c) => {
+      const masteryPercent = Math.round(c.sumPct / Math.max(1, c.attempts));
+      return {
+        subject: c.subject,
+        chapter: c.chapter,
+        classLabel: c.classLabel,
+        masteryPercent,
+        attempts: c.attempts,
+        flagged: masteryPercent < 60,
+      };
+    });
+
+    const studentAttemptsMap = new Map<
+      string,
+      { sumPct: number; count: number; weakestChapter: string; weakestPct: number }
+    >();
+    for (const att of recentExamAttempts) {
+      const t = testById.get(att.testId);
+      const ch = t?.chapter || att.testTitle;
+      const cur = studentAttemptsMap.get(att.userId) ?? {
+        sumPct: 0,
+        count: 0,
+        weakestChapter: ch,
+        weakestPct: att.percentage,
+      };
+      cur.sumPct += att.percentage;
+      cur.count += 1;
+      if (att.percentage <= cur.weakestPct) {
+        cur.weakestPct = att.percentage;
+        cur.weakestChapter = ch;
+      }
+      studentAttemptsMap.set(att.userId, cur);
+    }
+
+    const earlyWarningList = tenantStudents
+      .map((stu) => {
+        const stats = studentAttemptsMap.get(stu.id);
+        if (!stats || stats.count === 0) return null;
+        const avgPercent = Math.round(stats.sumPct / stats.count);
+        if (avgPercent >= 65) return null;
+        return {
+          studentId: stu.id,
+          studentName: stu.name,
+          classLabel: stu.classLabel || 'General',
+          avgPercent,
+          weakestChapter: stats.weakestChapter,
+          missedPracticeDays: Math.max(0, 7 - Math.min(7, stu.streakDays)),
+          alertSent: alertedSet.has(stu.id),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const avgMastery =
+      chapterHeatmap.length > 0
+        ? Math.round(chapterHeatmap.reduce((acc, c) => acc + c.masteryPercent, 0) / chapterHeatmap.length)
+        : 0;
     const totalTabSwitches = recentExamAttempts.reduce((acc, a) => acc + a.tabSwitches, 0);
     const avgIntegrityScore =
       recentExamAttempts.length > 0

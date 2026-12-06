@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { CalendarCheck, Download, Flame, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { ParentOverviewData } from '../shared/types';
@@ -118,7 +119,7 @@ export const ParentViewPage: React.FC = () => {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="classory-card p-5 flex items-center gap-4">
+        <div className="classory-card classory-card-interactive p-5 flex items-center gap-4">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
             <CalendarCheck className="h-5 w-5" />
           </span>
@@ -130,7 +131,7 @@ export const ParentViewPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="classory-card p-5 flex items-center gap-4">
+        <div className="classory-card classory-card-interactive p-5 flex items-center gap-4">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--peach-50)] text-[var(--red)]">
             <Flame className="h-5 w-5" />
           </span>
@@ -146,16 +147,19 @@ export const ParentViewPage: React.FC = () => {
         <div className="lg:col-span-7 classory-card p-6">
           <h2 className="text-base font-bold">Subject progress</h2>
           <div className="mt-5 space-y-5">
-            {data.subjects.map((sub) => (
+            {data.subjects.map((sub, idx) => (
               <div key={sub.subject}>
                 <div className="flex justify-between text-sm font-medium">
                   <span>{sub.subject}</span>
                   <span className="font-bold tabular-nums">{sub.percent}%</span>
                 </div>
                 <div className="mt-2 h-2.5 w-full rounded-full bg-[var(--grey-50)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--teal-500)] transition-all duration-300"
-                    style={{ width: `${sub.percent}%` }}
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.35, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+                    className="h-full rounded-full bg-[var(--teal-500)]"
+                    style={{ transformOrigin: 'left', width: `${sub.percent}%` }}
                   />
                 </div>
               </div>
@@ -169,13 +173,19 @@ export const ParentViewPage: React.FC = () => {
             <p className="text-xs text-[var(--grey-text)] mt-0.5">Minutes practised per day</p>
 
             <div className="mt-6 flex items-end gap-2.5 h-36">
-              {data.weeklyEffortMinutes.map((d) => (
+              {data.weeklyEffortMinutes.map((d, idx) => (
                 <div key={d.day} className="flex-1 flex flex-col items-center h-full justify-end gap-1.5">
                   <span className="text-[10px] font-semibold tabular-nums text-[var(--grey-text)]">{d.minutes}m</span>
                   <div className="w-full flex-1 flex items-end">
-                    <div
+                    <motion.div
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                      transition={{ duration: 0.35, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
                       className="w-full rounded-t-lg bg-[var(--teal-500)]"
-                      style={{ height: `${Math.min(100, Math.round((d.minutes / 60) * 100))}%` }}
+                      style={{
+                        transformOrigin: 'bottom',
+                        height: `${Math.min(100, Math.round((d.minutes / 60) * 100))}%`,
+                      }}
                     />
                   </div>
                   <span className="text-[11px] font-medium text-[var(--grey-text)]">{d.day}</span>
@@ -201,7 +211,7 @@ export const ParentViewPage: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadChildExport}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] cursor-pointer"
+              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 text-[var(--teal-900)]" />
               Export child records (JSON)
@@ -226,14 +236,14 @@ export const ParentViewPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleParentConsentToggle(true)}
-                className="rounded-xl bg-[var(--teal-900)] px-3.5 py-2 font-semibold text-white cursor-pointer"
+                className="classory-btn rounded-xl bg-[var(--teal-900)] px-3.5 py-2 font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Grant consent
               </button>
               <button
                 type="button"
                 onClick={() => handleParentConsentToggle(false)}
-                className="rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 font-semibold text-[var(--grey-text)] cursor-pointer"
+                className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 font-semibold text-[var(--grey-text)] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Withdraw
               </button>

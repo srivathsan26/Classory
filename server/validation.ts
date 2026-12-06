@@ -82,11 +82,6 @@ export const googleAuthSchema = z.object({
   schoolSubdomain: z.string().trim().max(120).optional(),
 });
 
-export const demoSwitchSchema = z.object({
-  userId: z.string().trim().min(1, 'Demo user ID is required.').max(80),
-  tenantId: z.string().trim().min(1).max(80).default('tenant_demo'),
-});
-
 export const signupSchema = z.object({
   tenantId: z.string().trim().max(80).optional(),
   schoolSubdomain: z.string().trim().max(120).optional(),
@@ -294,45 +289,11 @@ export const courseCompleteChapterSchema = z.object({
   selectedIndex: z.number().int().min(0).max(10).optional(),
 });
 
-export const gamificationWinSchema = z.object({
-  game: z.enum(['sudoku', 'logic', 'memory']).default('sudoku'),
-});
-
 export const reteachAlertSchema = z.object({
   studentId: z.string().trim().min(1).max(80),
   studentName: z.string().trim().min(1).max(120),
   chapter: z.string().trim().max(120).optional().default('Revision'),
   message: z.string().trim().max(500).optional(),
-});
-
-export const competitiveAdoptSchema = z.object({
-  tracks: z.array(z.enum(['NEET', 'JEE'])).min(1, 'Select at least one track (NEET or JEE).'),
-});
-
-export const competitiveNoteUpdateSchema = z.object({
-  title: z.string().trim().min(2).max(200).optional(),
-  summary: z.string().trim().max(500).optional(),
-  content: z.string().trim().min(15, 'Note content must be at least 15 characters.').max(20_000).optional(),
-});
-
-export const competitiveQuestionUpdateSchema = z.object({
-  prompt: z.string().trim().min(2).max(2000).optional(),
-  options: z.array(z.string().max(500)).min(2).max(8).optional(),
-  correctAnswer: z.string().trim().min(1).max(1000).optional(),
-  solution: z.string().trim().max(3000).optional(),
-  yearTag: z.string().trim().max(60).optional(),
-});
-
-export const competitiveQuestionCreateSchema = z.object({
-  track: z.enum(['NEET', 'JEE']).default('NEET'),
-  subject: z.string().trim().min(1).max(80).default('Physics'),
-  chapter: z.string().trim().min(1).max(120).default('Custom Chapter'),
-  difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
-  yearTag: z.string().trim().max(60).default('School Custom 2026'),
-  prompt: z.string().trim().min(3).max(2000),
-  options: z.array(z.string().max(500)).min(2, 'Provide at least 2 options.').max(8),
-  correctAnswer: z.string().trim().min(1).max(1000),
-  solution: z.string().trim().max(3000).optional().default(''),
 });
 
 export const groupLibraryCreateSchema = z.object({
