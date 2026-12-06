@@ -7,10 +7,13 @@ import {
   Bot,
   Building,
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   Code2,
   Database,
   Eye,
+  FolderKanban,
   GraduationCap,
   Grid,
   HardDrive,
@@ -20,6 +23,7 @@ import {
   Palette,
   RefreshCw,
   ShieldOff,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BrandMark } from './BrandMark';
@@ -35,6 +39,14 @@ export const AppShell: React.FC = () => {
   const [verifyToken, setVerifyToken] = useState('');
   const [verifyFeedback, setVerifyFeedback] = useState('');
 
+  const isStaff = user?.role === 'principal' || user?.role === 'correspondent' || user?.role === 'teacher';
+  const isAdmin = user?.role === 'principal' || user?.role === 'correspondent';
+  const [spaceOpen, setSpaceOpen] = useState(Boolean(isStaff));
+
+  useEffect(() => {
+    setSpaceOpen(Boolean(isStaff));
+  }, [isStaff]);
+
   useEffect(() => {
     if (!demoMode || !tenant?.id || !tenant.isDemo) {
       setDemoUsers([]);
@@ -48,43 +60,31 @@ export const AppShell: React.FC = () => {
 
   if (!user || !tenant) return null;
 
-  const isStaff = user.role === 'principal' || user.role === 'correspondent' || user.role === 'teacher';
-  const isAdmin = user.role === 'principal' || user.role === 'correspondent';
-
-  const navItems = [
-    { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true, show: true },
+  // Wireframe 4-pillar primary navigation: Dash, Classrooms, Clay AI, Exams
+  const primaryNav = [
+    { to: '/app', label: 'Dash', icon: LayoutDashboard, end: true, show: true },
     { to: '/app/classrooms', label: 'Classrooms', icon: BookOpen, end: false, show: true },
-    { to: '/app/courses', label: 'Courses', icon: GraduationCap, end: false, show: user.role !== 'parent' },
-    { to: '/app/neet-jee', label: 'NEET & JEE', icon: Award, end: false, show: user.role !== 'parent' },
-    {
-      to: '/app/exams',
-      label: 'Exams',
-      icon: ClipboardList,
-      end: false,
-      show: user.role !== 'parent',
-    },
-    { to: '/app/codeloop', label: 'CodeLoop Lab', icon: Code2, end: false, show: user.role !== 'parent' },
-    { to: '/app/drive', label: 'Drive', icon: HardDrive, end: false, show: user.role !== 'parent' },
-    { to: '/app/games', label: 'Brain games', icon: Grid, end: false, show: user.role === 'student' },
-    { to: '/app/question-bank', label: 'Question bank', icon: Database, end: false, show: isStaff },
-    { to: '/app/proctoring', label: 'Proctoring review', icon: Eye, end: false, show: isStaff },
-    { to: '/app/analytics', label: 'Analytics', icon: BarChart3, end: false, show: isStaff },
-    { to: '/app/group', label: 'Group & branches', icon: Building, end: false, show: isAdmin },
     { to: '/app/clay', label: 'Clay AI', icon: Bot, end: false, show: user.role !== 'parent' },
-    { to: '/app/branding', label: 'Branding & AI', icon: Palette, end: false, show: isAdmin },
-    { to: '/app/coming-next', label: 'Coming next', icon: CalendarClock, end: false, show: true },
+    { to: '/app/exams', label: 'Exams', icon: ClipboardList, end: false, show: user.role !== 'parent' },
   ].filter((item) => item.show);
 
-  // Mobile bottom tabs capped to 4 primary items for thumb ergonomics
-  const mobileTabs =
-    user.role === 'student'
-      ? [
-          navItems.find((i) => i.to === '/app')!,
-          navItems.find((i) => i.to === '/app/courses')!,
-          navItems.find((i) => i.to === '/app/exams')!,
-          navItems.find((i) => i.to === '/app/clay')!,
-        ].filter(Boolean)
-      : navItems.slice(0, 4);
+  // Secondary tools grouped cleanly inside "Space" (bottom-left wireframe slot)
+  const spaceNav = [
+    { to: '/app/directory', label: 'Staff & Students', icon: Users, show: isStaff },
+    { to: '/app/courses', label: 'Courses', icon: GraduationCap, show: user.role !== 'parent' },
+    { to: '/app/neet-jee', label: 'NEET & JEE', icon: Award, show: user.role !== 'parent' },
+    { to: '/app/games', label: 'Games', icon: Grid, show: user.role === 'student' },
+    { to: '/app/drive', label: 'Drive', icon: HardDrive, show: user.role !== 'parent' },
+    { to: '/app/codeloop', label: 'CodeLoop Lab', icon: Code2, show: user.role !== 'parent' },
+    { to: '/app/question-bank', label: 'Question bank', icon: Database, show: isStaff },
+    { to: '/app/proctoring', label: 'Proctoring', icon: Eye, show: isStaff },
+    { to: '/app/analytics', label: 'Analytics', icon: BarChart3, show: isStaff },
+    { to: '/app/group', label: 'Group & branches', icon: Building, show: isAdmin },
+    { to: '/app/branding', label: 'Branding & AI', icon: Palette, show: isAdmin },
+    { to: '/app/coming-next', label: 'Coming next', icon: CalendarClock, show: true },
+  ].filter((item) => item.show);
+
+  const mobileTabs = primaryNav.slice(0, 4);
 
   const handleQuickRoleSwitch = async (targetUserId: string) => {
     setSwitching(true);
@@ -136,7 +136,7 @@ export const AppShell: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[var(--grey-50)] text-[var(--ink)] flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Sidebar matching wireframe 4-pillar structure + bottom Space */}
       <aside className="no-print hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-[var(--grey-border)] bg-white z-30">
         <div className="p-5 border-b border-[var(--grey-border)]">
           <Link to="/app" className="block">
@@ -144,27 +144,69 @@ export const AppShell: React.FC = () => {
           </Link>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3.5 overflow-y-auto" aria-label="Primary sidebar">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                    isActive
-                      ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold'
-                      : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)]'
-                  }`
-                }
-              >
-                <Icon className="h-4.5 w-4.5 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-3.5 flex flex-col justify-between gap-4" aria-label="Primary sidebar">
+          <div className="space-y-1.5">
+            {primaryNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold border border-[var(--teal-500)]/25'
+                        : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)] border border-transparent'
+                    }`
+                  }
+                >
+                  <Icon className="h-4.5 w-4.5 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+
+          {/* Bottom-left "Space" drawer matching Page 3 wireframe */}
+          <div className="border-t border-[var(--grey-border)] pt-3">
+            <button
+              type="button"
+              onClick={() => setSpaceOpen((v) => !v)}
+              aria-expanded={spaceOpen}
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <FolderKanban className="h-3.5 w-3.5" />
+                Space
+              </span>
+              {spaceOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            </button>
+
+            {spaceOpen && (
+              <div className="mt-1 space-y-0.5 pl-1">
+                {spaceNav.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          isActive
+                            ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold'
+                            : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)]'
+                        }`
+                      }
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         <div className="border-t border-[var(--grey-border)] p-4 space-y-3">
@@ -276,9 +318,12 @@ export const AppShell: React.FC = () => {
               ))}
             </select>
           ) : (
-            <span className="text-xs font-semibold text-[var(--grey-text)] capitalize truncate max-w-[140px]">
-              {user.role} · {user.name.split(' ')[0]}
-            </span>
+            <Link
+              to="/app/drive"
+              className="rounded-lg border border-[var(--grey-border)] px-2.5 py-1 text-xs font-medium text-[var(--grey-text)] hover:text-[var(--ink)] whitespace-nowrap"
+            >
+              Space
+            </Link>
           )}
           <button
             type="button"
@@ -298,7 +343,7 @@ export const AppShell: React.FC = () => {
         </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar (56px, total sticky <=13% on 844px mobile viewport) */}
+      {/* Mobile Bottom Tab Bar (56px, exact 4 wireframe pillars) */}
       <nav
         aria-label="Mobile bottom navigation"
         className="no-print fixed bottom-0 left-0 right-0 z-40 grid h-14 border-t border-[var(--grey-border)] bg-white/95 backdrop-blur-md md:hidden"

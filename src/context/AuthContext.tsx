@@ -2,10 +2,32 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { signInWithPopup } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import { computeTenantThemeVars } from '../shared/scoring';
-import type { TenantBranding, UserProfile, UserRole } from '../shared/types';
+import type { BoardAffiliation } from '../shared/schoolRegistration';
+import type { PlanTier, TenantBranding, UserProfile, UserRole } from '../shared/types';
 
 export interface PublicTenantItem extends TenantBranding {
   needsAdminSetup?: boolean;
+}
+
+export interface SchoolRegistrationInput {
+  schoolName: string;
+  shortName: string;
+  subdomain: string;
+  board: BoardAffiliation;
+  cityAddress: string;
+  officialEmail: string;
+  officialPhone: string;
+  plan: PlanTier;
+  primaryColor: string;
+  logoUrl: string;
+  aiEnabled: boolean;
+  allowSelfSignup: boolean;
+  codeLoopEnabled: boolean;
+  adminName: string;
+  adminRole: 'principal' | 'correspondent';
+  adminEmail: string;
+  adminPhone: string;
+  adminPassword: string;
 }
 
 interface AuthContextValue {
@@ -14,10 +36,16 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   demoMode: boolean;
-  allTenants: PublicTenantItem[];
+  schoolContext: PublicTenantItem | null;
   apiFetch: <T>(url: string, init?: RequestInit) => Promise<T>;
-  login: (identifier: string, password: string, tenantId?: string) => Promise<UserProfile>;
-  loginWithGoogle: (tenantId: string) => Promise<UserProfile>;
+  registerSchool: (payload: SchoolRegistrationInput) => Promise<{ user: UserProfile; tenant: TenantBranding }>;
+  login: (
+    identifier: string,
+    password: string,
+    tenantId?: string,
+    schoolSubdomain?: string
+  ) => Promise<UserProfile>;
+  loginWithGoogle: (tenantId?: string, schoolSubdomain?: string) => Promise<UserProfile>;
   demoSwitch: (userId: string, tenantId: string) => Promise<UserProfile>;
   bootstrapAdmin: (payload: {
     tenantId: string;
@@ -28,7 +56,8 @@ interface AuthContextValue {
     role: 'principal' | 'correspondent';
   }) => Promise<UserProfile>;
   signup: (payload: {
-    tenantId: string;
+    tenantId?: string;
+    schoolSubdomain?: string;
     name: string;
     email: string;
     phone: string;
@@ -39,7 +68,11 @@ interface AuthContextValue {
   }) => Promise<{ user: UserProfile; verificationRequired?: boolean; verifyTokenPreview?: string }>;
   verifyEmail: (tokenValue: string) => Promise<void>;
   resendVerification: () => Promise<{ verifyTokenPreview?: string }>;
-  forgotPassword: (tenantId: string, email: string) => Promise<{ message: string; resetTokenPreview?: string }>;
+  forgotPassword: (params: {
+    email: string;
+    tenantId?: string;
+    schoolSubdomain?: string;
+  }) => Promise<{ message: string; resetTokenPreview?: string }>;
   resetPassword: (tokenValue: string, newPassword: string) => Promise<{ message: string }>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
@@ -49,11 +82,11 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const DEFAULT_TENANT: PublicTenantItem = {
-  id: 'tenant_st_marys',
-  name: "St. Mary's Higher Secondary",
-  shortName: "St. Mary's",
-  subdomain: 'learn.stmarys.in',
+const BASE_THEME_BRANDING: TenantBranding = {
+  id: 'default',
+  name: 'Classory',
+  shortName: 'Classory',
+  subdomain: 'classory.app',
   logoUrl: '',
   primaryColor: '#1A6560',
   accentColor: '#2BA89A',
@@ -69,11 +102,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [tenant, setTenant] = useState<TenantBranding | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
-  const [allTenants, setAllTenants] = useState<PublicTenantItem[]>([DEFAULT_TENANT]);
+  const [schoolContext, setSchoolContext] = useState<PublicTenantItem | null>(null);
   const [loading, setLoading] = useState(true);
 
   const applyThemeVars = useCallback((activeTenant: TenantBranding | null) => {
-    const vars = computeTenantThemeVars(activeTenant ?? DEFAULT_TENANT);
+    const vars = computeTenantThemeVars(activeTenant ?? BASE_THEME_BRANDING);
     const root = document.documentElement;
     for (const [key, value] of Object.entries(vars)) {
       root.style.setProperty(key, value);
@@ -81,8 +114,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
-    applyThemeVars(tenant);
-  }, [tenant, applyThemeVars]);
+    applyThemeVars(tenant ?? schoolContext);
+  }, [tenant, schoolContext, applyThemeVars]);
 
   const apiFetch = useCallback(
     async <T,>(url: string, init: RequestInit = {}): Promise<T> => {
@@ -109,17 +142,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUser = useCallback(async () => {
     try {
-      const [meRes, tenantsRes] = await Promise.all([
+      const params = new URLSearchParams(window.location.search);
+      const schoolParam = params.get('school') || '';
+      const hostParam = window.location.hostname || '';
+      const ctxUrl = `/api/public/school-context?host=${encodeURIComponent(hostParam)}&school=${encodeURIComponent(schoolParam)}`;
+
+      const [meRes, ctxRes] = await Promise.all([
         fetch('/api/auth/me', { credentials: 'same-origin' }).then((r) => r.json()),
-        fetch('/api/public/tenants').then((r) => r.json()),
+        fetch(ctxUrl).then((r) => r.json()),
       ]);
-      if (Array.isArray(tenantsRes.tenants)) {
-        setAllTenants(tenantsRes.tenants);
-      }
-      setDemoMode(Boolean(tenantsRes.demoMode));
+
+      setDemoMode(Boolean(ctxRes.demoMode));
+      setSchoolContext(ctxRes.resolved && ctxRes.school ? (ctxRes.school as PublicTenantItem) : null);
+
       if (meRes.authenticated && meRes.user) {
         setUser(meRes.user);
-        setTenant(meRes.tenant ?? DEFAULT_TENANT);
+        setTenant(meRes.tenant ?? null);
       } else {
         setUser(null);
         setTenant(null);
@@ -135,31 +173,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, [refreshUser]);
 
-  const login = useCallback(async (identifier: string, password: string, tenantId?: string) => {
-    const res = await fetch('/api/auth/login', {
+  const registerSchool = useCallback(async (payload: SchoolRegistrationInput) => {
+    const res = await fetch('/api/schools/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ identifier, password, tenantId }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Sign in failed.');
+      throw new Error(data.error || 'School registration failed.');
     }
     setUser(data.user);
     setTenant(data.tenant);
     setToken(data.token);
-    return data.user as UserProfile;
+    setSchoolContext({ ...(data.tenant as PublicTenantItem), needsAdminSetup: false });
+    return {
+      user: data.user as UserProfile,
+      tenant: data.tenant as TenantBranding,
+    };
   }, []);
 
-  const loginWithGoogle = useCallback(async (tenantId: string) => {
+  const login = useCallback(
+    async (identifier: string, password: string, tenantId?: string, schoolSubdomain?: string) => {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ identifier, password, tenantId, schoolSubdomain }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Sign in failed.');
+      }
+      setUser(data.user);
+      setTenant(data.tenant);
+      setToken(data.token);
+      return data.user as UserProfile;
+    },
+    []
+  );
+
+  const loginWithGoogle = useCallback(async (tenantId?: string, schoolSubdomain?: string) => {
     const result = await signInWithPopup(auth, googleAuthProvider);
     const idToken = await result.user.getIdToken();
     const res = await fetch('/api/auth/google', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ idToken, tenantId }),
+      body: JSON.stringify({ idToken, tenantId, schoolSubdomain }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -210,9 +272,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(data.user);
       setTenant(data.tenant);
       setToken(data.token);
-      setAllTenants((prev) =>
-        prev.map((t) => (t.id === payload.tenantId ? { ...t, needsAdminSetup: false } : t))
-      );
+      setSchoolContext((prev) => (prev && prev.id === payload.tenantId ? { ...prev, needsAdminSetup: false } : prev));
       return data.user as UserProfile;
     },
     []
@@ -220,7 +280,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signup = useCallback(
     async (payload: {
-      tenantId: string;
+      tenantId?: string;
+      schoolSubdomain?: string;
       name: string;
       email: string;
       phone: string;
@@ -251,22 +312,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
-  const verifyEmail = useCallback(
-    async (tokenValue: string) => {
-      const res = await fetch('/api/auth/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ token: tokenValue }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Verification failed.');
-      }
-      setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
-    },
-    []
-  );
+  const verifyEmail = useCallback(async (tokenValue: string) => {
+    const res = await fetch('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ token: tokenValue }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Verification failed.');
+    }
+    setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+  }, []);
 
   const resendVerification = useCallback(async () => {
     return apiFetch<{ verifyTokenPreview?: string }>('/api/auth/resend-verification', {
@@ -274,22 +332,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, [apiFetch]);
 
-  const forgotPassword = useCallback(async (tenantId: string, email: string) => {
-    const res = await fetch('/api/auth/forgot-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ tenantId, email }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to initiate password reset.');
-    }
-    return {
-      message: data.message as string,
-      resetTokenPreview: data.resetTokenPreview as string | undefined,
-    };
-  }, []);
+  const forgotPassword = useCallback(
+    async (params: { email: string; tenantId?: string; schoolSubdomain?: string }) => {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to initiate password reset.');
+      }
+      return {
+        message: data.message as string,
+        resetTokenPreview: data.resetTokenPreview as string | undefined,
+      };
+    },
+    []
+  );
 
   const resetPassword = useCallback(async (tokenValue: string, newPassword: string) => {
     const res = await fetch('/api/auth/reset-password', {
@@ -324,7 +385,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setTenantBranding = useCallback((updated: TenantBranding) => {
     setTenant(updated);
-    setAllTenants((prev) => prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)));
+    setSchoolContext((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
   }, []);
 
   return (
@@ -335,8 +396,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         loading,
         demoMode,
-        allTenants,
+        schoolContext,
         apiFetch,
+        registerSchool,
         login,
         loginWithGoogle,
         demoSwitch,

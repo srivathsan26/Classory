@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Camera,
@@ -421,7 +422,7 @@ export const ExamRunnerPage: React.FC = () => {
           <div className="flex items-center gap-3">
             {proctoringActive && (
               <div className="flex items-center gap-2 rounded-xl bg-[var(--red)]/20 border border-[var(--coral)]/40 px-3 py-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-[var(--coral)] animate-pulse" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--coral)]" aria-hidden="true" />
                 <div className="text-left">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--coral)] flex items-center gap-1">
                     <Camera className="h-3 w-3" /> Proctoring active
@@ -597,9 +598,20 @@ export const ExamRunnerPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <p className="eyebrow text-[var(--teal-900)]">Scheduled Exams &amp; Integrity Runner</p>
-        <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Timed assessments &amp; section results</h1>
+      <div className="no-print flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow text-[var(--teal-900)]">Teacher-Assigned Assessments</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Exams</h1>
+          <p className="mt-1 text-sm text-[var(--grey-text)]">
+            Scheduled, timed tests assigned by your teachers — distinct from daily chapter quizzes.
+          </p>
+        </div>
+        <Link
+          to="/app/classrooms"
+          className="text-xs font-semibold text-[var(--teal-900)] hover:underline whitespace-nowrap shrink-0"
+        >
+          Daily quizzes in Classrooms →
+        </Link>
       </div>
 
       {/* Phase 3E Explicit Student Proctoring Consent Gate */}
@@ -748,25 +760,28 @@ export const ExamRunnerPage: React.FC = () => {
                 <h2 className="mt-1 text-lg font-bold">{exam.title}</h2>
                 <p className="mt-1 text-xs text-[var(--grey-text)]">{exam.chapter}</p>
 
-                <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-[var(--grey-text)]">
-                  <div className="rounded-xl bg-[var(--grey-50)] p-2.5">
-                    Duration: <strong className="text-[var(--ink)]">{exam.durationMinutes} min</strong>
-                  </div>
-                  <div className="rounded-xl bg-[var(--grey-50)] p-2.5">
-                    Max marks: <strong className="text-[var(--ink)]">{totalMarks}</strong>
-                  </div>
-                  <div className="rounded-xl bg-[var(--grey-50)] p-2.5">
-                    Negative mark:{' '}
+                <div className="mt-4 border-t border-[var(--grey-border)] pt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--grey-text)] tabular-nums">
+                  <span>
+                    Duration <strong className="text-[var(--ink)]">{exam.durationMinutes} min</strong>
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Max marks <strong className="text-[var(--ink)]">{totalMarks}</strong>
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Negative{' '}
                     <strong className="text-[var(--ink)]">
                       {settings?.negativeMarkFraction ? `-${Math.round(settings.negativeMarkFraction * 100)}%` : 'None'}
                     </strong>
-                  </div>
-                  <div className="rounded-xl bg-[var(--grey-50)] p-2.5">
-                    Anti-cheat:{' '}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Integrity{' '}
                     <strong className="text-[var(--ink)]">
                       {settings?.antiCheatEnabled ? 'Tab lock ON' : 'Standard'}
                     </strong>
-                  </div>
+                  </span>
                 </div>
               </div>
 
@@ -774,7 +789,7 @@ export const ExamRunnerPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => startExam(exam)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95 cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap"
                 >
                   <Play className="h-4 w-4" />
                   Start Exam
@@ -786,7 +801,7 @@ export const ExamRunnerPage: React.FC = () => {
                       setPrintExam(exam);
                       setTimeout(() => window.print(), 150);
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Printer className="h-4 w-4 text-[var(--teal-900)]" />
                     Export PDF

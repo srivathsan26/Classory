@@ -109,6 +109,15 @@ export async function getStudentsForTenant(tenantId: string): Promise<UserProfil
   return rows.map(mapUserRow);
 }
 
+export async function getMembersForTenant(tenantId: string): Promise<UserProfile[]> {
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.tenantId, tenantId))
+    .orderBy(asc(users.role), asc(users.name));
+  return rows.map(mapUserRow);
+}
+
 export async function getTenantById(tenantId: string): Promise<TenantBranding | null> {
   try {
     const rows = await db.select().from(tenants).where(eq(tenants.id, tenantId));

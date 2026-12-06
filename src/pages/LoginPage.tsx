@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -7,15 +7,24 @@ import {
   FileText,
   KeyRound,
   Lock,
+  Palette,
+  School,
   ShieldCheck,
+  Upload,
   UserPlus,
   X,
 } from 'lucide-react';
 import { BrandMark, ClassoryLogo } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
-import type { UserProfile, UserRole } from '../shared/types';
+import {
+  BOARD_OPTIONS,
+  deriveShortName,
+  normalizeSchoolSubdomain,
+  type BoardAffiliation,
+} from '../shared/schoolRegistration';
+import type { PlanTier, UserProfile, UserRole } from '../shared/types';
 
-type AuthMode = 'login' | 'signup' | 'bootstrap' | 'forgot';
+type AuthMode = 'register-school' | 'login' | 'signup' | 'bootstrap' | 'forgot';
 
 interface LegalDocState {
   name: string;
@@ -26,8 +35,9 @@ interface LegalDocState {
 
 export const LoginPage: React.FC = () => {
   const {
-    allTenants,
+    schoolContext,
     demoMode,
+    registerSchool,
     login,
     loginWithGoogle,
     demoSwitch,
@@ -38,16 +48,49 @@ export const LoginPage: React.FC = () => {
     verifyEmail,
   } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [selectedTenantId, setSelectedTenantId] = useState<string>('tenant_st_marys');
-  const [mode, setMode] = useState<AuthMode>('login');
+  // Default to full School Registration onboarding unless visiting a resolved single-school domain (?school= or custom host)
+  const [mode, setMode] = useState<AuthMode>(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('mode') === 'login') return 'login';
+    if (q.get('school')) return 'login';
+    return schoolContext ? 'login' : 'register-school';
+  });
   const [demoUsers, setDemoUsers] = useState<UserProfile[]>([]);
+
+  // School registration fields (shown first on root onboarding)
+  const [schoolName, setSchoolName] = useState('');
+  const [shortName, setShortName] = useState('');
+  const [shortNameTouched, setShortNameTouched] = useState(false);
+  const [subdomainInput, setSubdomainInput] = useState('');
+  const [subdomainTouched, setSubdomainTouched] = useState(false);
+  const [board, setBoard] = useState<BoardAffiliation>('CBSE');
+  const [cityAddress, setCityAddress] = useState('');
+  const [officialEmail, setOfficialEmail] = useState('');
+  const [officialPhone, setOfficialPhone] = useState('');
+  const [plan, setPlan] = useState<PlanTier>('enterprise_premium');
+  const [primaryColor, setPrimaryColor] = useState('#1A6560');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [codeLoopEnabled, setCodeLoopEnabled] = useState(true);
+  const [allowSelfSignup, setAllowSelfSignup] = useState(true);
+
+  // Administrator fields inside School Registration
+  const [regAdminName, setRegAdminName] = useState('');
+  const [regAdminRole, setRegAdminRole] = useState<'principal' | 'correspondent'>('principal');
+  const [regAdminEmail, setRegAdminEmail] = useState('');
+  const [regAdminPhone, setRegAdminPhone] = useState('');
+  const [regAdminPassword, setRegAdminPassword] = useState('');
 
   // Sign-in fields
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [manualSchoolDomain, setManualSchoolDomain] = useState('');
+  const [showDomainInput, setShowDomainInput] = useState(false);
 
-  // Sign-up fields
+  // Join existing school fields
+  const [joinSchoolDomain, setJoinSchoolDomain] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -56,7 +99,7 @@ export const LoginPage: React.FC = () => {
   const [classLabel, setClassLabel] = useState('Class 11');
   const [studentEmail, setStudentEmail] = useState('');
 
-  // Bootstrap admin fields
+  // Bootstrap admin fields (when an adminless single school host is opened)
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
@@ -65,6 +108,7 @@ export const LoginPage: React.FC = () => {
 
   // Password reset & verification fields
   const [resetEmail, setResetEmail] = useState('');
+  const [resetSchoolDomain, setResetSchoolDomain] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [verifyTokenInput, setVerifyTokenInput] = useState('');
@@ -78,24 +122,20 @@ export const LoginPage: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const selectedTenant = useMemo(
-    () => allTenants.find((t) => t.id === selectedTenantId) ?? allTenants[0] ?? null,
-    [allTenants, selectedTenantId]
-  );
-
   useEffect(() => {
-    if (allTenants.length > 0 && !allTenants.some((t) => t.id === selectedTenantId)) {
-      setSelectedTenantId(allTenants[0].id);
+    const q = new URLSearchParams(location.search);
+    if (q.get('school') && schoolContext && mode === 'register-school') {
+      setMode('login');
     }
-  }, [allTenants, selectedTenantId]);
+  }, [schoolContext, location.search]);
 
   useEffect(() => {
-    if (!demoMode || !selectedTenant?.isDemo) {
+    if (!demoMode || !schoolContext?.isDemo) {
       setDemoUsers([]);
       return;
     }
     let active = true;
-    fetch(`/api/public/demo-users?tenantId=${encodeURIComponent(selectedTenant.id)}`)
+    fetch(`/api/public/demo-users?tenantId=${encodeURIComponent(schoolContext.id)}`)
       .then((r) => (r.ok ? r.json() : { users: [] }))
       .then((data) => {
         if (active) setDemoUsers(data.users ?? []);
@@ -106,12 +146,52 @@ export const LoginPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [demoMode, selectedTenant]);
+  }, [demoMode, schoolContext]);
+
+  const handleSchoolNameChange = (value: string) => {
+    setSchoolName(value);
+    if (!shortNameTouched) {
+      setShortName(deriveShortName(value));
+    }
+    if (!subdomainTouched) {
+      setSubdomainInput(normalizeSchoolSubdomain(value));
+    }
+  };
+
+  const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 320 * 1024) {
+      setError('School logo file must be under 320 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setLogoUrl(reader.result);
+        setError('');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const openLegalModal = async () => {
+    if (!schoolContext) {
+      setLegalDoc({
+        name: 'Classory School Platform',
+        policyVersion: '2026.1',
+        privacyPolicyText:
+          'Each registered school operates as an isolated single-school campus workspace. Student academic records, practice completions, exam responses, and optional proctoring metadata are scoped strictly to that school, never sold to advertisers, and remain exportable or erasable by school administrators and linked parents.',
+        termsOfServiceText:
+          'School administrators manage access for teachers, students, and parents inside their independent school portal. Scheduled exams enforce configured academic integrity controls and optional proctoring requires explicit school and parent consent.',
+      });
+      setShowLegalModal(true);
+      return;
+    }
+
     setError('');
     try {
-      const res = await fetch(`/api/public/legal?tenantId=${encodeURIComponent(selectedTenantId)}`);
+      const res = await fetch(`/api/public/legal?tenantId=${encodeURIComponent(schoolContext.id)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load school legal policies.');
       setLegalDoc(data);
@@ -121,13 +201,52 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const handleRegisterSchool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setStatusMsg('');
+    setBusy(true);
+    try {
+      await registerSchool({
+        schoolName,
+        shortName: shortName || deriveShortName(schoolName),
+        subdomain: subdomainInput || normalizeSchoolSubdomain(schoolName),
+        board,
+        cityAddress,
+        officialEmail: officialEmail || regAdminEmail,
+        officialPhone: officialPhone || regAdminPhone,
+        plan,
+        primaryColor,
+        logoUrl,
+        aiEnabled,
+        allowSelfSignup,
+        codeLoopEnabled,
+        adminName: regAdminName,
+        adminRole: regAdminRole,
+        adminEmail: regAdminEmail,
+        adminPhone: regAdminPhone,
+        adminPassword: regAdminPassword,
+      });
+      navigate('/app/directory?welcome=1');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'School registration failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setStatusMsg('');
     setBusy(true);
     try {
-      await login(identifier, password, selectedTenantId);
+      await login(
+        identifier,
+        password,
+        schoolContext?.id,
+        !schoolContext && manualSchoolDomain.trim() ? manualSchoolDomain.trim() : undefined
+      );
       navigate('/app');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
@@ -143,7 +262,8 @@ export const LoginPage: React.FC = () => {
     setBusy(true);
     try {
       const res = await signup({
-        tenantId: selectedTenantId,
+        tenantId: schoolContext?.id,
+        schoolSubdomain: !schoolContext ? joinSchoolDomain.trim() : undefined,
         name,
         email,
         phone,
@@ -164,20 +284,21 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleBootstrapAdmin = async (e: React.FormEvent) => {
+    if (!schoolContext) return;
     e.preventDefault();
     setError('');
     setStatusMsg('');
     setBusy(true);
     try {
       await bootstrapAdmin({
-        tenantId: selectedTenantId,
+        tenantId: schoolContext.id,
         name: adminName,
         email: adminEmail,
         phone: adminPhone,
         password: adminPassword,
         role: adminRole,
       });
-      navigate('/app');
+      navigate('/app/directory?welcome=1');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Admin initialization failed.');
     } finally {
@@ -191,12 +312,12 @@ export const LoginPage: React.FC = () => {
     setStatusMsg('');
     setBusy(true);
     try {
-      const res = await forgotPassword(selectedTenantId, resetEmail);
-      setStatusMsg(
-        res.resetTokenPreview
-          ? `${res.message} Token: ${res.resetTokenPreview}`
-          : res.message
-      );
+      const res = await forgotPassword({
+        email: resetEmail,
+        tenantId: schoolContext?.id,
+        schoolSubdomain: !schoolContext && resetSchoolDomain.trim() ? resetSchoolDomain.trim() : undefined,
+      });
+      setStatusMsg(res.resetTokenPreview ? `${res.message} Token: ${res.resetTokenPreview}` : res.message);
       if (res.resetTokenPreview) {
         setResetToken(res.resetTokenPreview);
       }
@@ -246,7 +367,10 @@ export const LoginPage: React.FC = () => {
     setError('');
     setBusy(true);
     try {
-      await loginWithGoogle(selectedTenantId);
+      await loginWithGoogle(
+        schoolContext?.id,
+        !schoolContext && manualSchoolDomain.trim() ? manualSchoolDomain.trim() : undefined
+      );
       navigate('/app');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed.');
@@ -256,11 +380,11 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleDemoLaunch = async (userId: string) => {
-    if (!selectedTenant) return;
+    if (!schoolContext) return;
     setError('');
     setBusy(true);
     try {
-      await demoSwitch(userId, selectedTenant.id);
+      await demoSwitch(userId, schoolContext.id);
       navigate('/app');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not launch demo workspace.');
@@ -272,13 +396,23 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[var(--grey-50)] text-[var(--ink)] flex flex-col">
       <header className="border-b border-[var(--grey-border)] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3.5">
-          <ClassoryLogo compact showTagline />
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
+          {schoolContext ? <BrandMark tenant={schoolContext} compact /> : <ClassoryLogo compact showTagline />}
           <div className="flex items-center gap-4 text-xs font-semibold text-[var(--grey-text)]">
             <button
               type="button"
+              onClick={() => {
+                setMode(mode === 'login' ? 'register-school' : 'login');
+                setError('');
+              }}
+              className="hover:text-[var(--teal-900)] whitespace-nowrap cursor-pointer"
+            >
+              {mode === 'login' ? 'Register a new school' : 'Sign in to school'}
+            </button>
+            <button
+              type="button"
               onClick={openLegalModal}
-              className="inline-flex items-center gap-1.5 hover:text-[var(--teal-900)] cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-[var(--teal-900)] whitespace-nowrap cursor-pointer"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Privacy &amp; Terms</span>
@@ -287,156 +421,188 @@ export const LoginPage: React.FC = () => {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:py-12">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
-          {/* Left: School Tenant Workspace Selector & Governance Summary */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-7 sm:py-10">
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 items-start">
+          {/* Left Column: Either Single Resolved School Identity OR Independent School Onboarding Steps */}
           <section className="lg:col-span-5 classory-card p-6 sm:p-7 space-y-5">
-            <div>
-              <p className="eyebrow text-[var(--teal-900)]">School Campus Workspace</p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight">Select your school</h1>
-              <p className="mt-1.5 text-sm text-[var(--grey-text)]">
-                Every school operates in an isolated workspace with its own subdomain, policies, and student records.
-              </p>
-            </div>
-
-            <div>
-              <label htmlFor="tenant-select" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                School tenant
-              </label>
-              <select
-                id="tenant-select"
-                value={selectedTenantId}
-                onChange={(e) => {
-                  setSelectedTenantId(e.target.value);
-                  setError('');
-                  setStatusMsg('');
-                }}
-                className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm font-medium focus:border-[var(--teal-900)] focus:outline-none"
-              >
-                {allTenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.subdomain})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {selectedTenant && (
-              <div className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-3">
-                <BrandMark tenant={selectedTenant} />
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--grey-text)]">
-                  <Building2 className="h-3.5 w-3.5 text-[var(--teal-900)]" />
-                  <span>{selectedTenant.subdomain}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {selectedTenant.plan === 'enterprise_premium' ? 'Enterprise Premium' : 'Enterprise Basic'}
-                  </span>
+            {schoolContext && mode !== 'register-school' ? (
+              <>
+                <div>
+                  <p className="eyebrow text-[var(--teal-900)]">Independent School Portal</p>
+                  <div className="mt-3">
+                    <BrandMark tenant={schoolContext} />
+                  </div>
+                  {schoolContext.name !== schoolContext.shortName && (
+                    <h1 className="mt-2 text-base font-bold text-[var(--ink)]">{schoolContext.name}</h1>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[var(--grey-text)]">
-                  <ShieldCheck className="h-4 w-4 text-[var(--teal-500)] shrink-0" />
-                  <span>
-                    Policy v{selectedTenant.policyVersion ?? '2026.1'} · Minor privacy controls active
-                  </span>
-                </div>
-              </div>
-            )}
 
-            {selectedTenant?.needsAdminSetup && (
-              <div className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-4 space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
-                  First-time School Setup Required
-                </div>
-                <p className="text-xs text-[var(--ink)]">
-                  No principal or correspondent account has been created for{' '}
-                  <strong>{selectedTenant.shortName}</strong> yet.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('bootstrap');
-                    setError('');
-                    setStatusMsg('');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Initialize school administrator
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Isolated Demo Sandbox ONLY when DEMO_MODE=true and demo tenant selected */}
-            {demoMode && selectedTenant?.isDemo && demoUsers.length > 0 && (
-              <div className="border-t border-[var(--grey-border)] pt-4 space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
-                  Isolated Demo Sandbox ({selectedTenant.subdomain})
-                </div>
-                {demoUsers.map((du) => (
-                  <button
-                    key={du.id}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleDemoLaunch(du.id)}
-                    className="w-full flex items-center justify-between rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-left hover:border-[var(--teal-500)] cursor-pointer disabled:opacity-60"
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-[var(--ink)]">{du.name}</div>
-                      <div className="text-[11px] text-[var(--grey-text)] capitalize">
-                        {du.role} · {du.classLabel}
-                      </div>
+                <div className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-2.5 text-xs text-[var(--grey-text)]">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                    <span className="font-medium text-[var(--ink)]">{schoolContext.subdomain}</span>
+                  </div>
+                  {schoolContext.branchName && (
+                    <div className="flex items-center gap-2">
+                      <School className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                      <span>{schoolContext.branchName}</span>
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+                  )}
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[var(--teal-500)] shrink-0" />
+                    <span>Policy v{schoolContext.policyVersion ?? '2026.1'} · Minor privacy controls active</span>
+                  </div>
+                </div>
+
+                {schoolContext.needsAdminSetup && (
+                  <div className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-4 space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                      First-time School Setup Required
+                    </div>
+                    <p className="text-xs text-[var(--ink)]">
+                      No principal or correspondent account has been created for{' '}
+                      <strong>{schoolContext.shortName}</strong> yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('bootstrap');
+                        setError('');
+                        setStatusMsg('');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Initialize school administrator
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {demoMode && schoolContext.isDemo && demoUsers.length > 0 && (
+                  <div className="border-t border-[var(--grey-border)] pt-4 space-y-2.5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                      Isolated Demo Sandbox ({schoolContext.subdomain})
+                    </div>
+                    {demoUsers.map((du) => (
+                      <button
+                        key={du.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDemoLaunch(du.id)}
+                        className="w-full flex items-center justify-between rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-left hover:border-[var(--teal-500)] cursor-pointer disabled:opacity-60"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-[var(--ink)]">{du.name}</div>
+                          <div className="text-[11px] text-[var(--grey-text)] capitalize">
+                            {du.role} · {du.classLabel}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="border-t border-[var(--grey-border)] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('register-school');
+                      setError('');
+                    }}
+                    className="text-xs font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+                  >
+                    Setting up another independent school? Register school workspace →
                   </button>
-                ))}
-              </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="eyebrow text-[var(--teal-900)]">Independent School Workspace</p>
+                  <h1 className="mt-2 text-2xl font-bold tracking-tight">Register your school first</h1>
+                  <p className="mt-2 text-sm text-[var(--grey-text)] leading-relaxed">
+                    Launch a private, single-school workspace with your own school identity, domain, curriculum classrooms, and minor-privacy controls.
+                  </p>
+                </div>
+
+                <ol className="space-y-3 border-t border-[var(--grey-border)] pt-4 text-xs">
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-900)] font-bold text-white tabular-nums">
+                      1
+                    </span>
+                    <div>
+                      <div className="font-semibold text-[var(--ink)]">School profile &amp; principal setup</div>
+                      <p className="text-[var(--grey-text)] mt-0.5">
+                        Configure your school name, board, campus city, custom web address, brand colour, and administrator credentials.
+                      </p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-50)] font-bold text-[var(--teal-900)] tabular-nums">
+                      2
+                    </span>
+                    <div>
+                      <div className="font-semibold text-[var(--ink)]">Add staff, teachers, students &amp; parents</div>
+                      <p className="text-[var(--grey-text)] mt-0.5">
+                        Land directly in your School Directory to onboard faculty, classes, students, and linked parents or upload CSV sheets.
+                      </p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--teal-50)] font-bold text-[var(--teal-900)] tabular-nums">
+                      3
+                    </span>
+                    <div>
+                      <div className="font-semibold text-[var(--ink)]">Classrooms, Clay AI &amp; scheduled exams</div>
+                      <p className="text-[var(--grey-text)] mt-0.5">
+                        Subjects, daily practice quizzes, coding labs, and parent reports stay strictly isolated to your school.
+                      </p>
+                    </div>
+                  </li>
+                </ol>
+
+                <div className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 flex items-center justify-between gap-3">
+                  <div className="text-xs text-[var(--grey-text)]">
+                    Already registered your school workspace?
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError('');
+                    }}
+                    className="rounded-lg border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--teal-900)] hover:border-[var(--teal-500)] whitespace-nowrap cursor-pointer"
+                  >
+                    Sign in
+                  </button>
+                </div>
+              </>
             )}
           </section>
 
-          {/* Right: Authentication Forms */}
+          {/* Right Column: Registration / Sign In / Join / Password Reset */}
           <section className="lg:col-span-7 classory-card p-6 sm:p-8">
-            <div className="mb-5">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--grey-50)] p-1">
               <button
                 type="button"
-                disabled={busy}
-                onClick={handleGoogleLogin}
-                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] transition-colors disabled:opacity-60 cursor-pointer"
+                onClick={() => {
+                  setMode('register-school');
+                  setError('');
+                }}
+                className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  mode === 'register-school' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                }`}
               >
-                <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                  />
-                </svg>
-                <span>{busy ? 'Signing in…' : 'Continue with Google'}</span>
+                Register school
               </button>
-
-              <div className="mt-4 flex items-center gap-3 text-[11px] font-medium text-[var(--grey-text)]">
-                <div className="h-px flex-1 bg-[var(--grey-border)]" />
-                <span>or use school credentials</span>
-                <div className="h-px flex-1 bg-[var(--grey-border)]" />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--grey-50)] p-1">
               <button
                 type="button"
                 onClick={() => {
                   setMode('login');
                   setError('');
                 }}
-                className={`flex-1 rounded-lg py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   mode === 'login' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
@@ -448,20 +614,20 @@ export const LoginPage: React.FC = () => {
                   setMode('signup');
                   setError('');
                 }}
-                className={`flex-1 rounded-lg py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   mode === 'signup' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
-                Create account
+                Join school
               </button>
-              {selectedTenant?.needsAdminSetup && (
+              {schoolContext?.needsAdminSetup && (
                 <button
                   type="button"
                   onClick={() => {
                     setMode('bootstrap');
                     setError('');
                   }}
-                  className={`flex-1 rounded-lg py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'bootstrap' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                   }`}
                 >
@@ -474,7 +640,7 @@ export const LoginPage: React.FC = () => {
                   setMode('forgot');
                   setError('');
                 }}
-                className={`flex-1 rounded-lg py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   mode === 'forgot' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
@@ -483,123 +649,525 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {statusMsg && (
-              <div role="status" className="mt-4 rounded-xl bg-[var(--teal-50)] px-3.5 py-2.5 text-xs font-medium text-[var(--teal-900)]">
+              <div
+                role="status"
+                className="mt-4 rounded-xl bg-[var(--teal-50)] px-3.5 py-2.5 text-xs font-medium text-[var(--teal-900)]"
+              >
                 {statusMsg}
               </div>
             )}
 
             {error && (
-              <div role="alert" className="mt-4 rounded-xl bg-[var(--red-50)] px-3.5 py-2.5 text-xs font-medium text-[var(--red)]">
+              <div
+                role="alert"
+                className="mt-4 rounded-xl bg-[var(--red-50)] px-3.5 py-2.5 text-xs font-medium text-[var(--red)]"
+              >
                 {error}
               </div>
             )}
 
-            {mode === 'login' && (
-              <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            {/* Mode 1 (Default on clean entry): Full School Registration */}
+            {mode === 'register-school' && (
+              <form onSubmit={handleRegisterSchool} className="mt-6 space-y-6">
                 <div>
-                  <h2 className="text-lg font-bold">Sign in to {selectedTenant?.shortName ?? 'campus'}</h2>
-                  <p className="text-xs text-[var(--grey-text)] mt-1">
-                    Use your registered school email address or phone number.
+                  <h2 className="text-lg font-bold">School Details</h2>
+                  <p className="text-xs text-[var(--grey-text)] mt-0.5">
+                    Creates a standalone campus workspace. Next step: add staff, teachers, students, and parents.
                   </p>
                 </div>
 
-                <div>
-                  <label htmlFor="login-identifier" className="block text-xs font-semibold mb-1">
-                    Email or phone number
-                  </label>
-                  <input
-                    id="login-identifier"
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="name@yourschool.in or +91 98421 00000"
-                    className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
-                  />
+                <div className="space-y-3.5">
+                  <div>
+                    <label htmlFor="reg-school-name" className="block text-xs font-semibold mb-1">
+                      School full name
+                    </label>
+                    <input
+                      id="reg-school-name"
+                      type="text"
+                      required
+                      value={schoolName}
+                      onChange={(e) => handleSchoolNameChange(e.target.value)}
+                      placeholder="e.g. Green Valley Senior Secondary School"
+                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="reg-short-name" className="block text-xs font-semibold mb-1">
+                        Short display name
+                      </label>
+                      <input
+                        id="reg-short-name"
+                        type="text"
+                        maxLength={24}
+                        value={shortName}
+                        onChange={(e) => {
+                          setShortNameTouched(true);
+                          setShortName(e.target.value);
+                        }}
+                        placeholder="Green Valley"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-board" className="block text-xs font-semibold mb-1">
+                        Board / Affiliation
+                      </label>
+                      <select
+                        id="reg-board"
+                        value={board}
+                        onChange={(e) => setBoard(e.target.value as BoardAffiliation)}
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      >
+                        {BOARD_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="reg-subdomain" className="block text-xs font-semibold mb-1">
+                        School web address / subdomain
+                      </label>
+                      <input
+                        id="reg-subdomain"
+                        type="text"
+                        required
+                        value={subdomainInput}
+                        onChange={(e) => {
+                          setSubdomainTouched(true);
+                          setSubdomainInput(e.target.value);
+                        }}
+                        placeholder="greenvalley.classory.app"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-city" className="block text-xs font-semibold mb-1">
+                        Campus city &amp; address
+                      </label>
+                      <input
+                        id="reg-city"
+                        type="text"
+                        required
+                        value={cityAddress}
+                        onChange={(e) => setCityAddress(e.target.value)}
+                        placeholder="Coimbatore, Tamil Nadu"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="reg-official-email" className="block text-xs font-semibold mb-1">
+                        Official school email
+                      </label>
+                      <input
+                        id="reg-official-email"
+                        type="email"
+                        value={officialEmail}
+                        onChange={(e) => setOfficialEmail(e.target.value)}
+                        placeholder="office@greenvalley.edu"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-official-phone" className="block text-xs font-semibold mb-1">
+                        Official school phone
+                      </label>
+                      <input
+                        id="reg-official-phone"
+                        type="tel"
+                        value={officialPhone}
+                        onChange={(e) => setOfficialPhone(e.target.value)}
+                        placeholder="+91 422 254 0011"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label htmlFor="reg-plan" className="block text-xs font-semibold mb-1">
+                        Campus plan
+                      </label>
+                      <select
+                        id="reg-plan"
+                        value={plan}
+                        onChange={(e) => setPlan(e.target.value as PlanTier)}
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2.5 text-sm"
+                      >
+                        <option value="enterprise_premium">Enterprise Premium</option>
+                        <option value="enterprise_basic">Enterprise Basic</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="reg-color" className="block text-xs font-semibold mb-1">
+                        Brand colour
+                      </label>
+                      <div className="flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-2.5 py-1.5">
+                        <input
+                          id="reg-color"
+                          type="color"
+                          value={primaryColor}
+                          onChange={(e) => setPrimaryColor(e.target.value)}
+                          className="h-7 w-8 rounded border-0 bg-transparent cursor-pointer"
+                        />
+                        <Palette className="h-3.5 w-3.5 text-[var(--grey-text)] shrink-0" />
+                        <span className="text-xs font-mono-tabular uppercase">{primaryColor}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block text-xs font-semibold mb-1">
+                        School crest / logo
+                      </span>
+                      <label
+                        htmlFor="reg-logo-file"
+                        className="flex h-[42px] items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--grey-border)] bg-[var(--grey-50)] px-3 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-500)] cursor-pointer"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                        <span className="truncate">{logoUrl ? 'Logo attached' : 'Upload image'}</span>
+                        <input
+                          id="reg-logo-file"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          onChange={handleLogoFile}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-3 sm:grid-cols-3 text-xs">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={aiEnabled}
+                        onChange={(e) => setAiEnabled(e.target.checked)}
+                        className="rounded border-[var(--grey-border)]"
+                      />
+                      <span>Clay AI Tutor</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={codeLoopEnabled}
+                        onChange={(e) => setCodeLoopEnabled(e.target.checked)}
+                        className="rounded border-[var(--grey-border)]"
+                      />
+                      <span>CodeLoop Lab</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowSelfSignup}
+                        onChange={(e) => setAllowSelfSignup(e.target.checked)}
+                        className="rounded border-[var(--grey-border)]"
+                      />
+                      <span>Allow self sign-up</span>
+                    </label>
+                  </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="login-password" className="block text-xs font-semibold">
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('forgot');
-                        setError('');
-                      }}
-                      className="text-[11px] font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
-                    >
-                      Forgot password?
-                    </button>
+                <div className="border-t border-[var(--grey-border)] pt-5 space-y-3.5">
+                  <div>
+                    <h3 className="text-base font-bold">Principal / Administrator Account</h3>
+                    <p className="text-xs text-[var(--grey-text)] mt-0.5">
+                      Primary school owner who can add teachers, staff, students, and manage branding &amp; privacy.
+                    </p>
                   </div>
-                  <input
-                    id="login-password"
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
-                  />
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="reg-adm-name" className="block text-xs font-semibold mb-1">
+                        Administrator full name
+                      </label>
+                      <input
+                        id="reg-adm-name"
+                        type="text"
+                        required
+                        value={regAdminName}
+                        onChange={(e) => setRegAdminName(e.target.value)}
+                        placeholder="Dr. Kavitha Raman"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-adm-role" className="block text-xs font-semibold mb-1">
+                        Leadership role
+                      </label>
+                      <select
+                        id="reg-adm-role"
+                        value={regAdminRole}
+                        onChange={(e) => setRegAdminRole(e.target.value as 'principal' | 'correspondent')}
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm"
+                      >
+                        <option value="principal">Principal</option>
+                        <option value="correspondent">Correspondent / Management</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="reg-adm-email" className="block text-xs font-semibold mb-1">
+                        Administrator email
+                      </label>
+                      <input
+                        id="reg-adm-email"
+                        type="email"
+                        required
+                        value={regAdminEmail}
+                        onChange={(e) => setRegAdminEmail(e.target.value)}
+                        placeholder="principal@greenvalley.edu"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-adm-phone" className="block text-xs font-semibold mb-1">
+                        Administrator phone
+                      </label>
+                      <input
+                        id="reg-adm-phone"
+                        type="tel"
+                        value={regAdminPhone}
+                        onChange={(e) => setRegAdminPhone(e.target.value)}
+                        placeholder="+91 98421 00000"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-adm-password" className="block text-xs font-semibold mb-1">
+                      Administrator password (min 8 characters)
+                    </label>
+                    <input
+                      id="reg-adm-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      value={regAdminPassword}
+                      onChange={(e) => setRegAdminPassword(e.target.value)}
+                      placeholder="Create a strong password"
+                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 px-4 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
                 >
-                  <Lock className="h-4 w-4" />
-                  {busy ? 'Signing in…' : 'Sign in to school campus'}
+                  <School className="h-4 w-4" />
+                  <span>{busy ? 'Creating school workspace…' : 'Create school & add staff / students'}</span>
+                  <ArrowRight className="h-4 w-4" />
                 </button>
-
-                <div className="pt-1 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setShowVerifyBox((v) => !v)}
-                    className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-900)] cursor-pointer"
-                  >
-                    Have an email verification token?
-                  </button>
-                </div>
               </form>
             )}
 
-            {showVerifyBox && (
-              <form onSubmit={handleVerifyEmailToken} className="mt-4 rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-3">
-                <label htmlFor="verify-token-input" className="block text-xs font-semibold">
-                  Verify email address with token
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="verify-token-input"
-                    type="text"
-                    required
-                    value={verifyTokenInput}
-                    onChange={(e) => setVerifyTokenInput(e.target.value)}
-                    placeholder="Paste verification token"
-                    className="flex-1 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
-                  />
+            {/* Mode 2: Sign in (scoped to current school host/param OR user email/optional school domain) */}
+            {mode === 'login' && (
+              <div className="mt-6 space-y-5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleGoogleLogin}
+                  className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                  <span>{busy ? 'Signing in…' : 'Continue with Google'}</span>
+                </button>
+
+                <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--grey-text)]">
+                  <div className="h-px flex-1 bg-[var(--grey-border)]" />
+                  <span>or use school credentials</span>
+                  <div className="h-px flex-1 bg-[var(--grey-border)]" />
+                </div>
+
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div>
+                    <h2 className="text-lg font-bold">
+                      Sign in to {schoolContext ? schoolContext.shortName : 'your school'}
+                    </h2>
+                    <p className="text-xs text-[var(--grey-text)] mt-1">
+                      Enter the school email address or phone number issued by your school.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label htmlFor="login-identifier" className="block text-xs font-semibold mb-1">
+                      Email or phone number
+                    </label>
+                    <input
+                      id="login-identifier"
+                      type="text"
+                      required
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="name@yourschool.edu or +91 98421 00000"
+                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="login-password" className="block text-xs font-semibold">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('forgot');
+                          setError('');
+                        }}
+                        className="text-[11px] font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <input
+                      id="login-password"
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                    />
+                  </div>
+
+                  {!schoolContext && (
+                    <div>
+                      {!showDomainInput ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowDomainInput(true)}
+                          className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-900)] cursor-pointer"
+                        >
+                          Specify school web address (optional)
+                        </button>
+                      ) : (
+                        <div>
+                          <label htmlFor="login-school-domain" className="block text-xs font-semibold mb-1">
+                            School web address
+                          </label>
+                          <input
+                            id="login-school-domain"
+                            type="text"
+                            value={manualSchoolDomain}
+                            onChange={(e) => setManualSchoolDomain(e.target.value)}
+                            placeholder="greenvalley.classory.app"
+                            className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={busy}
-                    className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
                   >
-                    Verify
+                    <Lock className="h-4 w-4" />
+                    {busy ? 'Signing in…' : 'Sign in to school campus'}
                   </button>
-                </div>
-              </form>
+
+                  <div className="pt-1 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setShowVerifyBox((v) => !v)}
+                      className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-900)] cursor-pointer"
+                    >
+                      Have an email verification token?
+                    </button>
+                  </div>
+                </form>
+
+                {showVerifyBox && (
+                  <form
+                    onSubmit={handleVerifyEmailToken}
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-3"
+                  >
+                    <label htmlFor="verify-token-input" className="block text-xs font-semibold">
+                      Verify email address with token
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="verify-token-input"
+                        type="text"
+                        required
+                        value={verifyTokenInput}
+                        onChange={(e) => setVerifyTokenInput(e.target.value)}
+                        placeholder="Paste verification token"
+                        className="flex-1 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Verify
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             )}
 
+            {/* Mode 3: Join existing school */}
             {mode === 'signup' && (
               <form onSubmit={handleSignup} className="mt-6 space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold">Join {selectedTenant?.shortName ?? 'your school'}</h2>
+                  <h2 className="text-lg font-bold">
+                    Join {schoolContext ? schoolContext.shortName : 'your school'}
+                  </h2>
                   <p className="text-xs text-[var(--grey-text)] mt-1">
-                    Register as a student, teacher, or parent on {selectedTenant?.subdomain ?? 'your school domain'}.
+                    Register as a student, teacher, or parent inside your school&apos;s independent workspace.
                   </p>
                 </div>
+
+                {!schoolContext && (
+                  <div>
+                    <label htmlFor="join-school-domain" className="block text-xs font-semibold mb-1">
+                      School web address
+                    </label>
+                    <input
+                      id="join-school-domain"
+                      type="text"
+                      required
+                      value={joinSchoolDomain}
+                      onChange={(e) => setJoinSchoolDomain(e.target.value)}
+                      placeholder="greenvalley.classory.app"
+                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label htmlFor="signup-name" className="block text-xs font-semibold mb-1">
@@ -627,7 +1195,7 @@ export const LoginPage: React.FC = () => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@yourschool.in"
+                      placeholder="name@yourschool.edu"
                       className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
                     />
                   </div>
@@ -687,7 +1255,7 @@ export const LoginPage: React.FC = () => {
                       type="email"
                       value={studentEmail}
                       onChange={(e) => setStudentEmail(e.target.value)}
-                      placeholder="student@yourschool.in"
+                      placeholder="student@yourschool.edu"
                       className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -720,12 +1288,13 @@ export const LoginPage: React.FC = () => {
               </form>
             )}
 
-            {mode === 'bootstrap' && (
+            {/* Mode 4: Admin setup when an uninitialized single-school host is visited */}
+            {mode === 'bootstrap' && schoolContext && (
               <form onSubmit={handleBootstrapAdmin} className="mt-6 space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold">Initialize first school administrator</h2>
+                  <h2 className="text-lg font-bold">Initialize school administrator</h2>
                   <p className="text-xs text-[var(--grey-text)] mt-1">
-                    Creates the first principal or correspondent account for {selectedTenant?.name}. This endpoint locks permanently once an administrator exists.
+                    Creates the first principal or correspondent account for {schoolContext.name}.
                   </p>
                 </div>
 
@@ -771,7 +1340,7 @@ export const LoginPage: React.FC = () => {
                       required
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="principal@yourschool.in"
+                      placeholder="principal@yourschool.edu"
                       className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -817,6 +1386,7 @@ export const LoginPage: React.FC = () => {
               </form>
             )}
 
+            {/* Mode 5: Password reset */}
             {mode === 'forgot' && (
               <div className="mt-6 space-y-6">
                 <form onSubmit={handleForgotSubmit} className="space-y-3">
@@ -826,6 +1396,21 @@ export const LoginPage: React.FC = () => {
                       Enter your school email to issue a single-use password reset token.
                     </p>
                   </div>
+                  {!schoolContext && (
+                    <div>
+                      <label htmlFor="forgot-school-domain" className="block text-xs font-semibold mb-1">
+                        School web address (optional)
+                      </label>
+                      <input
+                        id="forgot-school-domain"
+                        type="text"
+                        value={resetSchoolDomain}
+                        onChange={(e) => setResetSchoolDomain(e.target.value)}
+                        placeholder="greenvalley.classory.app"
+                        className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label htmlFor="forgot-email" className="block text-xs font-semibold mb-1">
                       School email
@@ -836,7 +1421,7 @@ export const LoginPage: React.FC = () => {
                       required
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="name@yourschool.in"
+                      placeholder="name@yourschool.edu"
                       className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -892,10 +1477,10 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            <div className="mt-6 flex items-center justify-between gap-2 text-xs text-[var(--grey-text)]">
+            <div className="mt-6 flex items-center justify-between gap-2 text-xs text-[var(--grey-text)] border-t border-[var(--grey-border)] pt-4">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-[var(--teal-500)] shrink-0" />
-                <span>Single sign-on (SSO) ready · Tenant data isolated per school</span>
+                <span>Isolated single-school data · Role-based staff &amp; student directory</span>
               </div>
               <button
                 type="button"

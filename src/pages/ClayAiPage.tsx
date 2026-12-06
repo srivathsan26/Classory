@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, Bot, Send, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowUp, BookOpen, Check, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { ClayMessage } from '../shared/types';
 
@@ -12,9 +13,12 @@ interface LessonMeta {
 
 export const ClayAiPage: React.FC = () => {
   const { tenant, apiFetch } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [messages, setMessages] = useState<ClayMessage[]>([]);
   const [lessons, setLessons] = useState<LessonMeta[]>([]);
   const [input, setInput] = useState('');
+  const [selectedLesson, setSelectedLesson] = useState<LessonMeta | null>(null);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -34,8 +38,25 @@ export const ClayAiPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadHistory();
+    void loadHistory();
   }, []);
+
+  useEffect(() => {
+    const topicParam = searchParams.get('topic');
+    if (!topicParam) return;
+    setInput((prev) => (prev.trim() ? prev : `Explain ${topicParam} step by step`));
+    if (lessons.length > 0) {
+      const match = lessons.find(
+        (l) =>
+          topicParam.toLowerCase().includes(l.subject.toLowerCase()) ||
+          topicParam.toLowerCase().includes(l.chapter.toLowerCase())
+      );
+      if (match) setSelectedLesson(match);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('topic');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, lessons, setSearchParams]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -46,11 +67,16 @@ export const ClayAiPage: React.FC = () => {
     if (!trimmed || sending) return;
     setError('');
     setSending(true);
+    setContextMenuOpen(false);
+
+    const contextualQuestion = selectedLesson
+      ? `[${selectedLesson.subject} · ${selectedLesson.chapter}] ${trimmed}`.slice(0, 790)
+      : trimmed.slice(0, 790);
 
     try {
       const data = await apiFetch<{ studentMessage: ClayMessage; clayMessage: ClayMessage }>('/api/clay/ask', {
         method: 'POST',
-        body: JSON.stringify({ question: trimmed }),
+        body: JSON.stringify({ question: contextualQuestion }),
       });
       setMessages((prev) => [...prev, data.studentMessage, data.clayMessage]);
       setInput('');
@@ -73,24 +99,40 @@ export const ClayAiPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-4xl space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">Clay AI Tutor · 24×7</p>
-          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Ask Clay anything…</h1>
-          <p className="text-sm text-[var(--grey-text)]">
-            Answers strictly from your teachers&apos; uploaded lessons — step by step, never giving the answer away.
+          <p className="eyebrow text-[var(--teal-900)]">AI Study Companion</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Clay AI</h1>
+          <p className="mt-1 text-sm text-[var(--grey-text)]">
+            {lessons.length > 0 ? (
+              <>
+                Grounded in teacher notes:{' '}
+                <span className="font-medium text-[var(--ink)]">
+                  {lessons
+                    .slice(0, 4)
+                    .map((l) => `${l.subject} · ${l.chapter}`)
+                    .join(' · ')}
+                  {lessons.length > 4 ? ` (+${lessons.length - 4} more)` : ''}
+                </span>
+              </>
+            ) : (
+              'Answers strictly from your teachers’ uploaded lessons — step by step.'
+            )}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleClear}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Clear chat
-        </button>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear chat
+          </button>
+        )}
       </div>
 
       {!tenant?.aiEnabled && (
@@ -102,31 +144,38 @@ export const ClayAiPage: React.FC = () => {
         </div>
       )}
 
-      {/* Grounded Teacher Lessons Indicator */}
-      <div className="rounded-2xl bg-white border border-[var(--grey-border)] px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
-        <BookOpen className="h-4 w-4 text-[var(--teal-900)] shrink-0" />
-        <span className="font-semibold text-[var(--ink)]">Grounded in teacher notes:</span>
-        {lessons.map((l) => (
-          <span key={l.id} className="rounded-lg bg-[var(--teal-50)] px-2.5 py-1 font-medium text-[var(--teal-900)]">
-            {l.subject} · {l.chapter}
-          </span>
-        ))}
-      </div>
-
-      {/* Chat Thread Container */}
-      <div className="classory-card flex flex-col h-[520px] overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      {/* Main Canvas matching Wireframe Page 8 */}
+      <div className="classory-card relative flex flex-col min-h-[540px] max-h-[640px] overflow-hidden">
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
           {loading ? (
-            <div className="text-sm text-[var(--grey-text)]">Loading conversation…</div>
+            <div className="flex h-full items-center justify-center text-sm text-[var(--grey-text)]">
+              Loading conversation…
+            </div>
           ) : messages.length === 0 ? (
-            <div className="py-10 text-center max-w-md mx-auto">
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
-                <Bot className="h-6 w-6" />
+            <div className="flex h-full min-h-[360px] flex-col items-center justify-center text-center max-w-lg mx-auto py-8">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                <Sparkles className="h-5 w-5" />
               </span>
-              <h2 className="mt-3 text-base font-bold">Start a step-by-step study session</h2>
-              <p className="mt-1 text-xs text-[var(--grey-text)]">
-                Ask any doubt from your uploaded chapters, or pick a prompt below.
+              <h2 className="mt-5 text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
+                Ask, the unclear
+              </h2>
+              <p className="mt-2 text-sm text-[var(--grey-text)]">
+                Clay guides you step by step using only your teachers&apos; uploaded lessons and chapters.
               </p>
+
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+                {starterPrompts.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={sending || !tenant?.aiEnabled}
+                    onClick={() => void sendQuestion(prompt)}
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-900)] hover:bg-[var(--teal-50)]/60 cursor-pointer disabled:opacity-50 text-left"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             messages.map((m) => (
@@ -154,58 +203,132 @@ export const ClayAiPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Starter Prompts */}
-        <div className="border-t border-[var(--grey-border)] bg-[var(--grey-50)] px-4 py-2.5 flex flex-wrap gap-2">
-          {starterPrompts.map((p) => (
-            <button
-              key={p}
-              type="button"
-              disabled={sending || !tenant?.aiEnabled}
-              onClick={() => sendQuestion(p)}
-              className="rounded-lg border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-500)] cursor-pointer disabled:opacity-50"
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-
         {error && (
-          <div role="alert" className="border-t border-[var(--red)]/20 bg-[var(--red-50)] px-4 py-2.5 text-xs font-medium text-[var(--red)]">
+          <div role="alert" className="border-t border-[var(--red)]/20 bg-[var(--red-50)] px-5 py-2.5 text-xs font-medium text-[var(--red)]">
             {error}
           </div>
         )}
 
-        {/* Composer */}
+        {/* Attached lesson context indicator */}
+        {selectedLesson && (
+          <div className="border-t border-[var(--grey-border)] bg-[var(--teal-50)]/60 px-5 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--teal-900)]">
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              Focusing on: {selectedLesson.subject} · {selectedLesson.chapter} ({selectedLesson.title})
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedLesson(null)}
+              aria-label="Clear lesson context"
+              className="rounded-md p-1 text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Wireframe "+" Lesson Context Popover */}
+        {contextMenuOpen && (
+          <div
+            role="dialog"
+            aria-label="Choose a teacher lesson as context"
+            className="absolute bottom-[74px] left-4 right-4 sm:right-auto sm:w-96 rounded-2xl border border-[var(--grey-border)] bg-white p-3 shadow-lg z-20 space-y-1.5 max-h-64 overflow-y-auto"
+          >
+            <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-[var(--grey-text)]">
+              <span>Attach chapter or note context</span>
+              <button
+                type="button"
+                onClick={() => setContextMenuOpen(false)}
+                aria-label="Close context picker"
+                className="p-0.5 hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {lessons.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-[var(--grey-text)]">
+                No uploaded teacher lessons found yet for your school.
+              </p>
+            ) : (
+              lessons.map((lesson) => {
+                const isSelected = selectedLesson?.id === lesson.id;
+                return (
+                  <button
+                    key={lesson.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLesson(isSelected ? null : lesson);
+                      setContextMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold'
+                        : 'hover:bg-[var(--grey-50)] text-[var(--ink)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{lesson.title}</div>
+                      <div className="text-[11px] text-[var(--grey-text)] truncate">
+                        {lesson.subject} · {lesson.chapter}
+                      </div>
+                    </div>
+                    {isSelected && <Check className="h-4 w-4 shrink-0 text-[var(--teal-900)]" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* Wireframe Page 8 Bottom Pill Composer (+ button · input · send arrow) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            sendQuestion(input);
+            void sendQuestion(input);
           }}
-          className="border-t border-[var(--grey-border)] bg-white p-3 flex items-center gap-2.5"
+          className="border-t border-[var(--grey-border)] bg-white px-4 py-3"
         >
-          <label htmlFor="clay-input" className="sr-only">
-            Ask Clay anything
-          </label>
-          <input
-            id="clay-input"
-            type="text"
-            value={input}
-            disabled={sending || !tenant?.aiEnabled}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Clay anything from your lessons…"
-            className="flex-1 rounded-xl border border-[var(--grey-border)] px-4 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none disabled:bg-[var(--grey-50)]"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim() || !tenant?.aiEnabled}
-            aria-label="Send message to Clay AI"
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
-          >
-            <Send className="h-4 w-4" />
-            <span className="hidden sm:inline">{sending ? 'Thinking…' : 'Ask'}</span>
-          </button>
+          <div className="flex items-center gap-2 rounded-full border border-[var(--grey-border)] bg-[var(--grey-50)] px-2 py-1.5 focus-within:border-[var(--teal-900)] focus-within:bg-white transition-colors">
+            <button
+              type="button"
+              disabled={!tenant?.aiEnabled}
+              onClick={() => setContextMenuOpen((o) => !o)}
+              aria-label="Attach lesson context"
+              title="Choose a teacher lesson or chapter"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                selectedLesson || contextMenuOpen
+                  ? 'bg-[var(--teal-900)] text-white'
+                  : 'bg-white border border-[var(--grey-border)] text-[var(--ink)] hover:bg-[var(--teal-50)]'
+              }`}
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+
+            <label htmlFor="clay-input" className="sr-only">
+              Ask, the unclear
+            </label>
+            <input
+              id="clay-input"
+              type="text"
+              value={input}
+              disabled={sending || !tenant?.aiEnabled}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask, the unclear…"
+              className="flex-1 bg-transparent px-2 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--grey-text)] focus:outline-none disabled:opacity-60"
+            />
+
+            <button
+              type="submit"
+              disabled={sending || !input.trim() || !tenant?.aiEnabled}
+              aria-label="Send message to Clay AI"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--teal-900)] text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+          </div>
         </form>
       </div>
     </div>
   );
 };
+

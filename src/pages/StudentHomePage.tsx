@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
+  Bell,
   Bot,
   CheckCircle2,
   Flame,
-  GitBranch,
-  Grid,
-  Play,
   RotateCcw,
   Trophy,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { PracticeSubmissionResult } from '../shared/types';
+import { buildTodayTasks } from '../shared/classroomWorkspace';
+import type { ClassroomPost, PracticeSubmissionResult } from '../shared/types';
 
 interface StudentHomePayload {
   studentName: string;
@@ -28,15 +28,22 @@ interface StudentHomePayload {
     options: string[];
     chapter: string;
   }>;
+  announcements?: ClassroomPost[];
+  unreadAnnouncementsCount?: number;
+  rank?: number;
+  xp?: number;
+  leaderboard?: Array<{ userId: string; name: string; classLabel: string; xp: number; streakDays: number }>;
+  upcomingExamTitle?: string | null;
 }
 
 export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ startPracticeOpen = false }) => {
-  const { apiFetch, refreshUser } = useAuth();
+  const { user, apiFetch, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [home, setHome] = useState<StudentHomePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Practice runner state
+  // Inline quick practice runner state (accessible directly from Today's Task or /app/practice)
   const [practicing, setPracticing] = useState(startPracticeOpen);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -49,7 +56,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
       const data = await apiFetch<StudentHomePayload>('/api/student/home');
       setHome(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load student home.');
+      setError(err instanceof Error ? err.message : 'Failed to load student dashboard.');
     } finally {
       setLoading(false);
     }
@@ -65,7 +72,6 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
 
   const answeredCount = Object.keys(selectedAnswers).length;
   const totalQuestions = home?.questions.length ?? 10;
-  const progressPercent = totalQuestions > 0 ? Math.round((answeredCount / totalQuestions) * 100) : 0;
 
   const handleSubmitPractice = async () => {
     if (!home) return;
@@ -99,25 +105,39 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
     return (
       <div className="space-y-4">
         <div className="h-14 rounded-2xl bg-white border border-[var(--grey-border)] animate-pulse" />
-        <div className="h-44 rounded-3xl bg-white border border-[var(--grey-border)] animate-pulse" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 h-72 rounded-3xl bg-white border border-[var(--grey-border)] animate-pulse" />
+          <div className="lg:col-span-5 h-72 rounded-3xl bg-white border border-[var(--grey-border)] animate-pulse" />
+        </div>
       </div>
     );
   }
 
+  const tasks = buildTodayTasks({
+    completedToday: Boolean(home?.completedToday),
+    chapterTitle: home?.chapterTitle ?? 'Chemical reactions',
+    unreadAnnouncements: home?.unreadAnnouncementsCount ?? 0,
+    upcomingExamTitle: home?.upcomingExamTitle,
+  });
+
+  const announcements = home?.announcements ?? [];
+  const leaderboard = home?.leaderboard ?? [];
+  const streakDays = home?.streakDays ?? user?.streakDays ?? 0;
+
   return (
     <div className="space-y-6">
-      {/* Greeting & Streak */}
+      {/* Page 1 Header: Greeting + Class + Streak Days */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Hi, {home?.studentName ?? 'Priya'}</h1>
-          <p className="text-sm text-[var(--grey-text)]">
-            {home?.classLabel} · {home?.subject}
+          <h1 className="text-2xl font-bold sm:text-3xl">Hi, {home?.studentName ?? user?.name}</h1>
+          <p className="mt-0.5 text-sm text-[var(--grey-text)]">
+            {home?.classLabel || user?.classLabel || 'Class 11'} · {home?.subject ?? 'Science'}
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--red-50)] px-3.5 py-2 text-sm font-bold text-[var(--red)] tabular-nums shrink-0">
+        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-50)] px-3.5 py-2 text-sm font-bold text-[var(--red)] tabular-nums shrink-0">
           <Flame className="h-4 w-4" />
-          <span>{home?.streakDays ?? 18} days</span>
+          <span>{streakDays} {streakDays === 1 ? 'day' : 'days'}</span>
         </div>
       </div>
 
@@ -127,62 +147,14 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
         </div>
       )}
 
-      {/* Today's Practice Hero Card */}
-      <div className="rounded-3xl bg-[var(--teal-900)] p-6 text-white shadow-lg">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-white/75">Today&apos;s practice</p>
-            <h2 className="mt-1 text-2xl font-bold">{home?.chapterTitle ?? 'Chemical reactions'}</h2>
-            <p className="mt-1 text-sm text-white/80">
-              {totalQuestions} short questions on today&apos;s chapter · instant score &amp; feedback
-            </p>
-          </div>
-          {!practicing && !result && (
-            <button
-              type="button"
-              onClick={() => setPracticing(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--coral)] px-5 py-2.5 text-sm font-bold text-[var(--ink)] hover:opacity-95 transition-opacity cursor-pointer"
-            >
-              <Play className="h-4 w-4" />
-              {home?.completedToday ? 'Practise again' : 'Start 10-question set'}
-            </button>
-          )}
-        </div>
-
-        <div className="mt-5">
-          <div className="flex items-center justify-between text-xs text-white/80 mb-1.5">
-            <span>
-              {result
-                ? `Completed · ${result.score} of ${result.total} correct (${result.percentage}%)`
-                : home?.lastScore
-                ? `Last score today: ${home.lastScore.score}/${home.lastScore.total}`
-                : `${answeredCount} of ${totalQuestions} answered`}
-            </span>
-            <span className="tabular-nums font-semibold">
-              {result ? '100%' : home?.completedToday && !practicing ? '100%' : `${progressPercent}%`}
-            </span>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-white/20 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[var(--coral)] transition-all duration-300"
-              style={{
-                width: `${
-                  result || (home?.completedToday && !practicing) ? 100 : Math.max(12, progressPercent)
-                }%`,
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Practice Runner or Results */}
+      {/* Optional Practice Runner Drawer when launched from Today's Task or /app/practice */}
       {result ? (
         <div className="classory-card p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-xl font-bold">
+              <h2 className="text-xl font-bold tabular-nums">
                 Score: {result.score} / {result.total} ({result.percentage}%)
-              </h3>
+              </h2>
               <p className="text-sm text-[var(--grey-text)]">
                 Streak saved at {result.newStreakDays} days. Review every answer below.
               </p>
@@ -224,7 +196,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                   )}
                   <div className="flex-1 text-sm">
                     <div className="font-semibold">
-                      Q{idx + 1}. {item.prompt}
+                      {idx + 1}. {item.prompt}
                     </div>
                     <p className="mt-1 text-xs text-[var(--grey-text)]">{item.explanation}</p>
                   </div>
@@ -236,13 +208,13 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
       ) : practicing && home ? (
         <div className="classory-card p-6 space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold">Daily practice · {home.chapterTitle}</h3>
+            <h2 className="text-lg font-bold">Daily Quiz · {home.chapterTitle}</h2>
             <span className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
-              {answeredCount} / {home.questions.length} answered
+              {answeredCount} / {totalQuestions} answered
             </span>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-5">
             {home.questions.map((q, qIdx) => (
               <fieldset key={q.id} className="rounded-2xl border border-[var(--grey-border)] p-4 sm:p-5">
                 <legend className="px-1 text-sm font-semibold text-[var(--ink)]">
@@ -256,13 +228,20 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                         key={optIdx}
                         type="button"
                         onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
-                        className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
+                        className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer flex items-center gap-2.5 ${
                           selected
                             ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
                             : 'border-[var(--grey-border)] bg-white text-[var(--ink)] hover:bg-[var(--grey-50)]'
                         }`}
                       >
-                        {opt}
+                        <span
+                          className={`h-3.5 w-3.5 rounded-full border shrink-0 flex items-center justify-center ${
+                            selected ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+                          }`}
+                        >
+                          {selected && <span className="h-2 w-2 rounded-full bg-[var(--teal-900)]" />}
+                        </span>
+                        <span>{opt}</span>
                       </button>
                     );
                   })}
@@ -275,7 +254,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
             <button
               type="button"
               onClick={() => setPracticing(false)}
-              className="rounded-xl border border-[var(--grey-border)] px-4 py-2.5 text-sm font-medium text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
+              className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
             >
               Collapse
             </button>
@@ -283,84 +262,188 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
               type="button"
               disabled={submitting || answeredCount === 0}
               onClick={handleSubmitPractice}
-              className="rounded-xl bg-[var(--teal-900)] px-6 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              className="rounded-xl bg-[var(--teal-900)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
             >
-              {submitting ? 'Checking answers…' : 'Submit practice set'}
+              {submitting ? 'Checking answers…' : 'Submit quiz'}
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* Quick Clay AI Banner + Habit Cards */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6 classory-card p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
-                <Bot className="h-5 w-5" />
+      {/* Page 1 Main 2-Column Wireframe: (Left) Today's Task + Announcements | (Right) Rank & School Leaderboard */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
+        {/* Left Column */}
+        <div className="lg:col-span-7 flex flex-col gap-6">
+          {/* Today's Task Card */}
+          <section aria-labelledby="todays-task-heading" className="classory-card p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="todays-task-heading" className="text-xl font-bold">
+                Today&apos;s Task
+              </h2>
+              <span className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
+                {tasks.filter((t) => t.done).length} / {tasks.length} done
               </span>
+            </div>
+
+            <div className="divide-y divide-[var(--grey-border)]">
+              {tasks.map((task, idx) => (
+                <div key={task.id} className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className={`mt-1 h-4 w-4 rounded-full border shrink-0 flex items-center justify-center ${
+                        task.done
+                          ? 'border-[var(--teal-900)] bg-[var(--teal-900)]'
+                          : 'border-[var(--grey-text)]/50 bg-white'
+                      }`}
+                    >
+                      {task.done && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                    </span>
+                    <div className="min-w-0">
+                      <div className={`text-sm font-semibold ${task.done ? 'text-[var(--teal-900)]' : 'text-[var(--ink)]'}`}>
+                        {task.title}
+                      </div>
+                      <div className="text-xs text-[var(--grey-text)] truncate">{task.detail}</div>
+                    </div>
+                  </div>
+
+                  {idx === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPracticing(true)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--teal-900)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {task.done ? 'Review' : 'Start quiz'}
+                    </button>
+                  ) : (
+                    <Link
+                      to={task.to}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
+                    >
+                      Open <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Announcements Card (bottom-left of Page 1 wireframe with circled count) */}
+          <section aria-labelledby="announcements-heading" className="classory-card p-6 flex-1 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+                <h2 id="announcements-heading" className="text-xl font-bold">
+                  Announcements
+                </h2>
+              </div>
+              <span
+                aria-label={`${announcements.length} announcements`}
+                className="flex h-7 min-w-[28px] items-center justify-center rounded-full border border-[var(--ink)] px-2 text-xs font-bold text-[var(--ink)] tabular-nums"
+              >
+                {announcements.length}
+              </span>
+            </div>
+
+            {announcements.length === 0 ? (
+              <p className="text-sm text-[var(--grey-text)]">
+                No new announcements from teachers yet. Check Classrooms for subject notes.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--grey-border)]">
+                {announcements.map((a) => (
+                  <div key={a.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="text-sm font-semibold text-[var(--ink)]">{a.title}</div>
+                    <p className="mt-0.5 text-xs text-[var(--grey-text)] line-clamp-2">{a.body}</p>
+                    <div className="mt-1 text-[11px] text-[var(--grey-text)]">
+                      {a.classLabel} · {a.subject} · {a.authorName}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="pt-1">
+              <Link
+                to="/app/classrooms"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--teal-900)] hover:underline"
+              >
+                View all in Classrooms <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: Rank # & School Leaderboard Card + Maintain CTA */}
+        <section
+          aria-labelledby="leaderboard-heading"
+          className="lg:col-span-5 classory-card p-6 flex flex-col justify-between gap-5"
+        >
+          <div className="space-y-4">
+            <div className="flex items-baseline justify-between gap-2 border-b border-[var(--grey-border)] pb-4">
               <div>
-                <h3 className="text-base font-bold">Stuck on homework? Ask Clay</h3>
-                <p className="text-xs text-[var(--grey-text)]">Answers strictly from your teachers&apos; lessons</p>
+                <div className="text-xs font-semibold text-[var(--grey-text)]">Current standing</div>
+                <h2 id="leaderboard-heading" className="mt-0.5 text-3xl font-bold text-[var(--ink)] tabular-nums">
+                  Rank #{home?.rank ?? 1}
+                </h2>
+              </div>
+              <div className="text-right tabular-nums">
+                <div className="inline-flex items-center gap-1 text-sm font-bold text-[var(--teal-900)]">
+                  <Trophy className="h-4 w-4 text-[var(--coral)]" />
+                  <span>{home?.xp ?? 0} XP</span>
+                </div>
+                <div className="text-[11px] text-[var(--grey-text)]">{streakDays} day streak</div>
               </div>
             </div>
-            <div className="mt-4 space-y-2.5 text-xs">
-              <div className="ml-auto max-w-[85%] rounded-2xl bg-[var(--teal-900)] px-4 py-2.5 text-white">
-                Why is this a decomposition?
-              </div>
-              <div className="mr-auto max-w-[90%] rounded-2xl bg-[var(--teal-50)] px-4 py-2.5 text-[var(--ink)]">
-                One compound breaks into two. Let&apos;s see it step by step…
-              </div>
+
+            <div>
+              <div className="text-sm font-bold text-[var(--ink)] mb-2.5">School leaderboard</div>
+              {leaderboard.length === 0 ? (
+                <p className="text-xs text-[var(--grey-text)]">Complete today&apos;s quiz to appear on your school leaderboard.</p>
+              ) : (
+                <div className="divide-y divide-[var(--grey-border)]">
+                  {leaderboard.map((row, idx) => {
+                    const isSelf = row.userId === user?.id;
+                    return (
+                      <div
+                        key={row.userId}
+                        className={`flex items-center justify-between gap-3 py-2.5 px-2.5 rounded-xl ${
+                          isSelf ? 'bg-[var(--teal-50)]' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-5 text-xs font-bold text-[var(--grey-text)] tabular-nums">
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold truncate">
+                              {row.name}
+                              {isSelf ? ' (You)' : ''}
+                            </div>
+                            <div className="text-[11px] text-[var(--grey-text)]">{row.classLabel}</div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-bold text-[var(--ink)] tabular-nums shrink-0">
+                          {row.xp} XP
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          <Link
-            to="/app/clay"
-            className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95"
-          >
-            Open Clay AI tutor
-          </Link>
-        </div>
-
-        <div className="lg:col-span-6 rounded-3xl bg-[var(--peach-50)] border border-[var(--grey-border)] p-6">
-          <h3 className="text-base font-bold">Discipline, made a daily habit</h3>
-          <p className="text-xs text-[var(--grey-text)]">A few minutes a day that keeps your streak unbroken</p>
-
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <Link
-              to="/app/practice"
-              className="rounded-2xl bg-white border border-[var(--grey-border)] p-4 hover:border-[var(--teal-500)] transition-colors"
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => (home?.completedToday ? navigate('/app/games') : setPracticing(true))}
+              className="w-full rounded-xl bg-[var(--teal-900)] py-2.5 text-sm font-semibold text-white hover:opacity-95 cursor-pointer"
             >
-              <Flame className="h-4.5 w-4.5 text-[var(--red)]" />
-              <div className="mt-2 text-sm font-semibold">Daily streaks</div>
-              <div className="text-xs text-[var(--grey-text)] tabular-nums">{home?.streakDays ?? 18} days active</div>
-            </Link>
-            <Link
-              to="/app/games"
-              className="rounded-2xl bg-white border border-[var(--grey-border)] p-4 hover:border-[var(--teal-500)] transition-colors"
-            >
-              <Grid className="h-4.5 w-4.5 text-[var(--teal-900)]" />
-              <div className="mt-2 text-sm font-semibold">Brain games</div>
-              <div className="text-xs text-[var(--teal-900)] font-medium">Play Sudoku &amp; memory</div>
-            </Link>
-            <Link
-              to="/app/games"
-              className="rounded-2xl bg-white border border-[var(--grey-border)] p-4 hover:border-[var(--teal-500)] transition-colors"
-            >
-              <Trophy className="h-4.5 w-4.5 text-[var(--coral)]" />
-              <div className="mt-2 text-sm font-semibold">Trophies &amp; ranks</div>
-              <div className="text-xs text-[var(--grey-text)]">School XP leaderboard</div>
-            </Link>
-            <Link
-              to="/app/courses"
-              className="rounded-2xl bg-white border border-[var(--grey-border)] p-4 hover:border-[var(--teal-500)] transition-colors"
-            >
-              <GitBranch className="h-4.5 w-4.5 text-[var(--teal-500)]" />
-              <div className="mt-2 text-sm font-semibold">Learning paths</div>
-              <div className="text-xs text-[var(--teal-900)] font-medium">Courses &amp; certificates</div>
-            </Link>
+              Maintain
+            </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

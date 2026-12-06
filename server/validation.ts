@@ -30,11 +30,56 @@ export const loginSchema = z.object({
   identifier: z.string().trim().min(2, 'Email or phone number is required.').max(160),
   password: z.string().min(1, 'Password is required.').max(200),
   tenantId: z.string().trim().max(80).optional(),
+  schoolSubdomain: z.string().trim().max(120).optional(),
+});
+
+export const registerSchoolSchema = z.object({
+  schoolName: z.string().trim().min(2, 'School full name is required (min 2 characters).').max(100),
+  shortName: z.string().trim().max(24).optional().default(''),
+  subdomain: z.string().trim().min(3, 'School web address / subdomain is required.').max(120),
+  board: z.enum(['CBSE', 'ICSE', 'State Board', 'IB / Cambridge', 'Autonomous']).default('CBSE'),
+  cityAddress: z.string().trim().min(2, 'Campus city or address is required.').max(200),
+  officialEmail: z.string().trim().email('Provide a valid school email address.').max(160).optional().or(z.literal('')),
+  officialPhone: z.string().trim().max(40).optional().default(''),
+  plan: z.enum(['enterprise_basic', 'enterprise_premium']).default('enterprise_premium'),
+  primaryColor: z.string().trim().max(20).optional().default('#1A6560'),
+  logoUrl: z.string().trim().max(500_000).optional().default(''),
+  aiEnabled: z.boolean().default(true),
+  allowSelfSignup: z.boolean().default(true),
+  codeLoopEnabled: z.boolean().default(true),
+  adminName: z.string().trim().min(2, 'Administrator full name is required.').max(120),
+  adminRole: z.enum(['principal', 'correspondent']).default('principal'),
+  adminEmail: z.string().trim().email('Provide a valid administrator email address.').max(160),
+  adminPhone: z.string().trim().max(40).optional().default(''),
+  adminPassword: z.string().min(8, 'Administrator password must be at least 8 characters.').max(200),
+});
+
+export const createMemberSchema = z.object({
+  name: z.string().trim().min(2, 'Full name is required (at least 2 characters).').max(120),
+  email: z.string().trim().email('Provide a valid email address.').max(160),
+  phone: z.string().trim().max(40).optional().default(''),
+  role: z.enum(['student', 'teacher', 'parent', 'principal', 'correspondent']).default('student'),
+  classLabel: z.string().trim().max(60).optional().default(''),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(200)
+    .optional()
+    .or(z.literal('')),
+  parentName: z.string().trim().max(120).optional().default(''),
+  parentEmail: z.string().trim().email('Parent email must be valid.').optional().or(z.literal('')),
+  studentEmail: z.string().trim().email('Student email must be valid.').optional().or(z.literal('')),
+});
+
+export const memberCsvImportSchema = z.object({
+  csv: z.string().trim().min(5, 'Paste CSV rows to import.').max(500_000),
+  defaultRole: z.enum(['student', 'teacher', 'parent']).default('student'),
 });
 
 export const googleAuthSchema = z.object({
   idToken: z.string().trim().min(10, 'Missing Google sign-in token.'),
-  tenantId: z.string().trim().min(1).max(80).default('tenant_st_marys'),
+  tenantId: z.string().trim().max(80).optional(),
+  schoolSubdomain: z.string().trim().max(120).optional(),
 });
 
 export const demoSwitchSchema = z.object({
@@ -43,7 +88,8 @@ export const demoSwitchSchema = z.object({
 });
 
 export const signupSchema = z.object({
-  tenantId: z.string().trim().min(1).max(80).default('tenant_st_marys'),
+  tenantId: z.string().trim().max(80).optional(),
+  schoolSubdomain: z.string().trim().max(120).optional(),
   name: z.string().trim().min(2, 'Provide your full name (at least 2 characters).').max(120),
   email: z.string().trim().email('Provide a valid email address.').max(160),
   phone: z.string().trim().max(40).optional().default(''),
@@ -68,7 +114,8 @@ export const verifyEmailSchema = z.object({
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Provide a valid email address.').max(160),
-  tenantId: z.string().trim().min(1).max(80).default('tenant_st_marys'),
+  tenantId: z.string().trim().max(80).optional(),
+  schoolSubdomain: z.string().trim().max(120).optional(),
 });
 
 export const resetPasswordSchema = z.object({

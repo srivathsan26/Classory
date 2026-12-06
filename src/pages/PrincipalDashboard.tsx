@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Building, CheckCircle2, Palette, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowRight, Building, CheckCircle2, Palette, Sparkles, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PrincipalOverviewData } from '../shared/types';
 
@@ -167,13 +167,22 @@ export const PrincipalDashboard: React.FC = () => {
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
                 {(user?.role === 'principal' || user?.role === 'correspondent') && (
-                  <Link
-                    to="/app/branding"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)]"
-                  >
-                    <Palette className="h-3.5 w-3.5 text-[var(--teal-900)]" />
-                    School branding &amp; AI
-                  </Link>
+                  <>
+                    <Link
+                      to="/app/directory"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)]"
+                    >
+                      <Users className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+                      Add staff &amp; students
+                    </Link>
+                    <Link
+                      to="/app/branding"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)]"
+                    >
+                      <Palette className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+                      School branding &amp; AI
+                    </Link>
+                  </>
                 )}
               </div>
             </div>

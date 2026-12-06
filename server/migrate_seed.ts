@@ -39,11 +39,243 @@ export function isDemoModeEnabled(): boolean {
   return process.env.DEMO_MODE === 'true';
 }
 
-const DEFAULT_PRIVACY_POLICY =
+export const DEFAULT_PRIVACY_POLICY =
   'This school workspace processes student academic records, practice completions, exam responses, and optional proctoring focus metadata solely for educational instruction under school administration control. Student data is isolated per school tenant, never sold or shared with third-party advertisers, and parents/administrators may export or erase student records upon request.';
 
-const DEFAULT_TERMS_TEXT =
+export const DEFAULT_TERMS_TEXT =
   'Access is limited to authorised students, parents, teachers, and school administrators of this institution. Uploaded materials must respect copyright, academic integrity rules apply during scheduled exams, and optional webcam proctoring runs only with explicit consent and without biometric face recognition.';
+
+export async function seedStarterWorkspaceForSchool(params: {
+  tenantId: string;
+  schoolName: string;
+  adminName: string;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  const suffix = params.tenantId.replace(/[^a-z0-9]/gi, '').slice(-8);
+
+  await db
+    .insert(classroomPosts)
+    .values({
+      id: `post_welcome_${suffix}`,
+      tenantId: params.tenantId,
+      classLabel: 'All Classes',
+      subject: 'General',
+      authorName: params.adminName,
+      authorRole: 'principal',
+      kind: 'announcement',
+      title: `Welcome to ${params.schoolName}`,
+      body: 'Your school workspace is live. Administrators can add teachers, students, and parents from Directory, upload lesson notes under Classrooms, and publish exams.',
+      createdAt: now,
+    })
+    .onConflictDoNothing();
+
+  await db
+    .insert(lessons)
+    .values([
+      {
+        id: `les_phy_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Physics',
+        chapter: 'Motion & Forces',
+        classLabel: 'Class 11',
+        title: 'NCERT Kinematics & Laws of Motion Foundation',
+        content:
+          'Newton’s laws describe how net external force equals rate of change of linear momentum (F = ma for constant mass). For vertical motion under uniform gravity g = 9.8 m/s², upward velocity decreases linearly until peak height H = u² / (2g).',
+        teacherName: params.adminName,
+        updatedAt: now,
+      },
+      {
+        id: `les_che_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Chemistry',
+        chapter: 'Chemical reactions',
+        classLabel: 'Class 10',
+        title: 'NCERT Types of Chemical Reactions',
+        content:
+          'A decomposition reaction occurs when a single compound splits into simpler substances upon supplying thermal, electrolytic, or photolytic energy (e.g., CaCO₃ → CaO + CO₂). Balancing equations conserves mass.',
+        teacherName: params.adminName,
+        updatedAt: now,
+      },
+      {
+        id: `les_math_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Maths',
+        chapter: 'Quadratic Equations',
+        classLabel: 'Class 11',
+        title: 'NCERT Discriminant & Nature of Roots',
+        content:
+          'For ax² + bx + c = 0 (a ≠ 0), the discriminant Δ = b² - 4ac determines root nature: Δ > 0 yields two distinct real roots, Δ = 0 gives equal real roots, and Δ < 0 gives complex conjugate roots.',
+        teacherName: params.adminName,
+        updatedAt: now,
+      },
+      {
+        id: `les_bio_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Biology',
+        chapter: 'Cell Cycle & Division',
+        classLabel: 'Class 11',
+        title: 'NCERT Mitosis vs Meiosis Study Guide',
+        content:
+          'Mitosis produces two genetically identical diploid daughter cells for growth and repair. Meiosis occurs in two sequential divisions to form four haploid gametes with genetic recombination during Pachytene.',
+        teacherName: params.adminName,
+        updatedAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(questions)
+    .values([
+      {
+        id: `q_phy_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Physics',
+        chapter: 'Motion & Forces',
+        difficulty: 'easy',
+        yearTag: '2024 Board PYQ',
+        type: 'mcq',
+        prompt: 'At the highest point of a ball thrown vertically upward, its velocity and acceleration are:',
+        optionsJson: JSON.stringify([
+          'Velocity = 0, Acceleration = g downward',
+          'Velocity = 0, Acceleration = 0',
+          'Velocity = u, Acceleration = g upward',
+          'Velocity = g, Acceleration = 0',
+        ]),
+        correctAnswer: 'Velocity = 0, Acceleration = g downward',
+        explanation: 'At maximum height, instantaneous velocity is zero while gravity continues acting downward at g.',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `q_che_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Chemistry',
+        chapter: 'Chemical reactions',
+        difficulty: 'easy',
+        yearTag: '2024 Board PYQ',
+        type: 'mcq',
+        prompt: 'Heating CaCO₃(s) to form CaO(s) and CO₂(g) is an example of:',
+        optionsJson: JSON.stringify([
+          'Thermal decomposition reaction',
+          'Combination reaction',
+          'Displacement reaction',
+          'Neutralisation reaction',
+        ]),
+        correctAnswer: 'Thermal decomposition reaction',
+        explanation: 'A single reactant breaks down into two products when heat is supplied.',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `q_math_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Maths',
+        chapter: 'Quadratic Equations',
+        difficulty: 'medium',
+        yearTag: '2024 Board PYQ',
+        type: 'mcq',
+        prompt: 'If a quadratic equation ax² + bx + c = 0 has equal real roots, then:',
+        optionsJson: JSON.stringify(['b² - 4ac = 0', 'b² - 4ac > 0', 'b² - 4ac < 0', 'a + b + c = 0']),
+        correctAnswer: 'b² - 4ac = 0',
+        explanation: 'Zero discriminant makes (-b ± √Δ)/(2a) collapse into a single repeated root -b/(2a).',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `q_bio_${suffix}`,
+        tenantId: params.tenantId,
+        subject: 'Biology',
+        chapter: 'Cell Cycle & Division',
+        difficulty: 'easy',
+        yearTag: '2024 Board PYQ',
+        type: 'mcq',
+        prompt: 'Crossing over between homologous chromosomes takes place during which stage?',
+        optionsJson: JSON.stringify(['Pachytene', 'Zygotene', 'Metaphase II', 'Telophase I']),
+        correctAnswer: 'Pachytene',
+        explanation: 'Recombinase-mediated crossing over happens during the Pachytene stage of Prophase I.',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(courses)
+    .values([
+      {
+        id: `crs_rob_${suffix}`,
+        tenantId: params.tenantId,
+        title: 'Robotics & Embedded Systems',
+        subject: 'Robotics',
+        classLabel: 'Class 8–12',
+        category: 'skill_programme',
+        description: 'Sensors, microcontrollers, PWM motor control, and closed-loop line following.',
+        chaptersJson: JSON.stringify([
+          {
+            id: `ch_rob_1_${suffix}`,
+            title: 'Sensors, Actuators & Control Loops',
+            kind: 'notes',
+            content: 'Explore how ultrasonic and IR sensors feed digital and analog readings into microcontroller loops.',
+            quizPrompt: 'Which signal technique modulates average power delivered to a DC motor?',
+            quizOptions: ['PWM (Pulse Width Modulation)', 'Static Biasing', 'Linear Attenuation', 'Half-wave Parity'],
+            correctIndex: 0,
+          },
+        ]),
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `crs_ai_${suffix}`,
+        tenantId: params.tenantId,
+        title: 'AI & Coding Foundations',
+        subject: 'AI & Coding',
+        classLabel: 'Class 8–12',
+        category: 'skill_programme',
+        description: 'Python problem-solving, algorithmic thinking, and responsible machine learning basics.',
+        chaptersJson: JSON.stringify([
+          {
+            id: `ch_ai_1_${suffix}`,
+            title: 'Algorithms, Features & Model Evaluation',
+            kind: 'notes',
+            content: 'Understand supervised training splits, generalization, and why validation accuracy matters.',
+            quizPrompt: 'Why do we separate validation data from training data?',
+            quizOptions: [
+              'To measure how well the model generalizes to unseen inputs',
+              'To inflate training accuracy scores',
+              'To eliminate all input features',
+              'To skip loss calculation',
+            ],
+            correctIndex: 0,
+          },
+        ]),
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `crs_web_${suffix}`,
+        tenantId: params.tenantId,
+        title: 'Web Design & Accessibility',
+        subject: 'Web Design',
+        classLabel: 'Class 8–12',
+        category: 'skill_programme',
+        description: 'Semantic HTML, responsive CSS grid/flex architecture, and WCAG accessibility.',
+        chaptersJson: JSON.stringify([
+          {
+            id: `ch_web_1_${suffix}`,
+            title: 'Semantic Layout & Contrast Ratios',
+            kind: 'notes',
+            content: 'Structure pages with landmark elements (<main>, <nav>, <header>) and readable contrast.',
+            quizPrompt: 'Which landmark wraps the primary unique content of a web page?',
+            quizOptions: ['<main>', '<div>', '<span>', '<b>'],
+            correctIndex: 0,
+          },
+        ]),
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+}
 
 export async function ensureSeeded(): Promise<void> {
   if (!seedPromise) {

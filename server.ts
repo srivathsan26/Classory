@@ -61,6 +61,7 @@ import {
   getGradingReport,
   getLearningPathsForTenantUser,
   getLessonsForTenant,
+  getMembersForTenant,
   getParentOverview,
   getPrincipalOverview,
   getQuestionsForTenant,
@@ -70,6 +71,7 @@ import {
   getTestsForTenant,
   hashPassword,
   invalidateTenantTestsCache,
+  mapTenantRow,
   mapUserRow,
   verifyPassword,
 } from './server/db.ts';
@@ -95,7 +97,13 @@ import {
   gradeAnswerWithAi,
 } from './server/gemini.ts';
 import { reportError, requestLoggerMiddleware } from './server/logger.ts';
-import { ensureSeeded, isDemoModeEnabled } from './server/migrate_seed.ts';
+import {
+  DEFAULT_PRIVACY_POLICY,
+  DEFAULT_TERMS_TEXT,
+  ensureSeeded,
+  isDemoModeEnabled,
+  seedStarterWorkspaceForSchool,
+} from './server/migrate_seed.ts';
 import {
   deleteStudentData,
   exportStudentData,
@@ -127,6 +135,7 @@ import {
   consentSchema,
   courseCompleteChapterSchema,
   courseCreateSchema,
+  createMemberSchema,
   csvImportSchema,
   demoSwitchSchema,
   driveFolderSchema,
@@ -146,12 +155,14 @@ import {
   lessonCreateSchema,
   linkParentSchema,
   loginSchema,
+  memberCsvImportSchema,
   practiceSubmitSchema,
   proctoringAttemptSchema,
   proctoringReviewSchema,
   publishTestSchema,
   questionCreateSchema,
   questionUpdateSchema,
+  registerSchoolSchema,
   resetPasswordSchema,
   reteachAlertSchema,
   signupSchema,
@@ -167,6 +178,14 @@ import {
   scorePracticeSet,
   validateDriveUpload,
 } from './src/shared/scoring.ts';
+import {
+  canActorAssignRole,
+  defaultClassLabelForRole,
+  deriveShortName,
+  isSafeLogoUrlOrDataUri,
+  isValidSchoolSubdomain,
+  normalizeSchoolSubdomain,
+} from './src/shared/schoolRegistration.ts';
 import type {
   CodeLanguage,
   CompetitiveTrackId,
@@ -410,6 +429,188 @@ app.get('/api/public/tenants', async (req: Request, res: Response) => {
   }
 });
 
+// Single-school context resolution (no multi-school directory exposed to end users)
+app.get('/api/public/school-context', async (req: Request, res: Response) => {
+  try {
+    const demoMode = isDemoModeEnabled();
+    const rawSchool = typeof req.query.school === 'string' ? req.query.school.trim().toLowerCase() : '';
+    const rawHost = (
+      typeof req.query.host === 'string' && req.query.host
+        ? req.query.host
+        : String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    )
+      .split(',')[0]
+      .split(':')[0]
+      .trim()
+      .toLowerCase();
+
+    const lookupValue = rawSchool || rawHost;
+    let matchedRow: typeof tenants.$inferSelect | undefined;
+
+    if (lookupValue) {
+      const rows = await db
+        .select()
+        .from(tenants)
+        .where(or(eq(tenants.subdomain, lookupValue), eq(tenants.id, lookupValue)))
+        .limit(1);
+      if (rows[0] && (!rows[0].isDemo || demoMode)) {
+        matchedRow = rows[0];
+      }
+    }
+
+    if (!matchedRow) {
+      res.json({ resolved: false, school: null, demoMode });
+      return;
+    }
+
+    const adminRows = await db
+      .select({ total: count() })
+      .from(users)
+      .where(and(eq(users.tenantId, matchedRow.id), inArray(users.role, ['principal', 'correspondent'])));
+
+    res.json({
+      resolved: true,
+      demoMode,
+      school: {
+        ...mapTenantRow(matchedRow),
+        needsAdminSetup: !matchedRow.isDemo && Number(adminRows[0]?.total ?? 0) === 0,
+      },
+    });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to resolve school context.' });
+  }
+});
+
+// Independent School Registration (creates isolated school workspace + first administrator)
+app.post('/api/schools/register', async (req: Request, res: Response) => {
+  const parsed = validateBody(registerSchoolSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const clientIp = req.ip || 'unknown';
+    const allowed = await checkAiRateLimit(`school_register:${clientIp}`, 30, 60 * 60 * 1000);
+    if (!allowed) {
+      res.status(429).json({ error: 'Too many school registrations from this network. Please retry later.' });
+      return;
+    }
+
+    const normalizedDomain = normalizeSchoolSubdomain(parsed.subdomain);
+    if (!isValidSchoolSubdomain(normalizedDomain)) {
+      res.status(400).json({ error: 'Enter a valid school web address (e.g. greenvalley.classory.app or learn.school.edu).' });
+      return;
+    }
+
+    if (parsed.primaryColor && !isValidHexColor(parsed.primaryColor)) {
+      res.status(400).json({ error: 'Primary colour must be a valid #RRGGBB hex code.' });
+      return;
+    }
+
+    if (!isSafeLogoUrlOrDataUri(parsed.logoUrl ?? '')) {
+      res.status(400).json({ error: 'Logo must be an HTTPS URL or uploaded PNG/JPEG/WEBP/SVG image.' });
+      return;
+    }
+
+    const existingDomain = await db
+      .select({ id: tenants.id })
+      .from(tenants)
+      .where(eq(tenants.subdomain, normalizedDomain))
+      .limit(1);
+    if (existingDomain[0]) {
+      res.status(409).json({ error: `A school workspace with web address "${normalizedDomain}" already exists. Sign in instead or choose another address.` });
+      return;
+    }
+
+    const tenantId = `tenant_${crypto.randomUUID().slice(0, 10)}`;
+    const now = new Date().toISOString();
+    const shortName = parsed.shortName.trim() || deriveShortName(parsed.schoolName);
+    const branchLabel = `${parsed.board} · ${parsed.cityAddress}`.slice(0, 120);
+
+    const insertedTenant = await db
+      .insert(tenants)
+      .values({
+        id: tenantId,
+        name: parsed.schoolName.trim(),
+        shortName,
+        subdomain: normalizedDomain,
+        logoUrl: parsed.logoUrl ?? '',
+        primaryColor: parsed.primaryColor || '#1A6560',
+        accentColor: '#2BA89A',
+        coralColor: '#F4A582',
+        hideClassoryBranding: false,
+        aiEnabled: parsed.aiEnabled,
+        plan: parsed.plan,
+        allowSelfSignup: parsed.allowSelfSignup,
+        proctoringEnabled: false,
+        proctoringRetentionDays: 30,
+        codeLoopEnabled: parsed.codeLoopEnabled,
+        groupId: '',
+        branchName: branchLabel,
+        isDemo: false,
+        privacyPolicyText: DEFAULT_PRIVACY_POLICY,
+        termsOfServiceText: DEFAULT_TERMS_TEXT,
+        policyVersion: '2026.1',
+        createdAt: now,
+      })
+      .returning();
+
+    const adminId = `u_adm_${crypto.randomUUID().slice(0, 8)}`;
+    const cleanAdminEmail = parsed.adminEmail.toLowerCase();
+    const insertedAdmin = await db
+      .insert(users)
+      .values({
+        id: adminId,
+        tenantId,
+        name: parsed.adminName.trim(),
+        email: cleanAdminEmail,
+        phone: parsed.adminPhone || parsed.officialPhone || '',
+        passwordHash: hashPassword(parsed.adminPassword),
+        role: parsed.adminRole,
+        classLabel: 'All Classes',
+        streakDays: 0,
+        linkedStudentId: null,
+        emailVerified: true,
+        sessionVersion: 1,
+        createdAt: now,
+      })
+      .returning();
+
+    await seedStarterWorkspaceForSchool({
+      tenantId,
+      schoolName: parsed.schoolName.trim(),
+      adminName: parsed.adminName.trim(),
+    });
+
+    const tenant = mapTenantRow(insertedTenant[0]);
+    const user = mapUserRow(insertedAdmin[0]);
+    const token = signSessionToken(user, 1);
+    setSessionCookie(req, res, token);
+    lastTenantHostsLoad = 0;
+
+    await logAuditEvent({
+      tenantId,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'school_registered',
+      targetType: 'tenant',
+      targetId: tenantId,
+      details: {
+        subdomain: normalizedDomain,
+        board: parsed.board,
+        cityAddress: parsed.cityAddress,
+        officialEmail: parsed.officialEmail || cleanAdminEmail,
+        officialPhone: parsed.officialPhone || parsed.adminPhone || '',
+      },
+    });
+
+    res.status(201).json({ user, tenant, token });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Could not complete school registration.' });
+  }
+});
+
 app.get('/api/public/legal', async (req: Request, res: Response) => {
   try {
     const tenantId = typeof req.query.tenantId === 'string' && req.query.tenantId ? req.query.tenantId : 'tenant_st_marys';
@@ -608,12 +809,23 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
   const cleanPassword = parsed.password;
 
   try {
+    let targetTenantId = parsed.tenantId?.trim() || '';
+    if (!targetTenantId && parsed.schoolSubdomain?.trim()) {
+      const normalized = normalizeSchoolSubdomain(parsed.schoolSubdomain);
+      const tRows = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.subdomain, normalized)).limit(1);
+      if (!tRows[0]) {
+        res.status(404).json({ error: `No registered school found for "${normalized}".` });
+        return;
+      }
+      targetTenantId = tRows[0].id;
+    }
+
     const normalizedDigits = cleanId.replace(/\D/g, '');
-    const candidateRows = parsed.tenantId
-      ? await db.select().from(users).where(eq(users.tenantId, parsed.tenantId))
+    const candidateRows = targetTenantId
+      ? await db.select().from(users).where(eq(users.tenantId, targetTenantId))
       : await db.select().from(users);
 
-    const row = candidateRows.find((u) => {
+    const matchingIdentityRows = candidateRows.filter((u) => {
       if (u.email.toLowerCase() === cleanId) return true;
       if (normalizedDigits.length >= 6) {
         const phoneDigits = u.phone.replace(/\D/g, '');
@@ -622,19 +834,27 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       return false;
     });
 
-    if (!row || !verifyPassword(cleanPassword, row.passwordHash)) {
+    let matchedRow: (typeof candidateRows)[number] | undefined;
+    for (const candidate of matchingIdentityRows) {
+      if (verifyPassword(cleanPassword, candidate.passwordHash)) {
+        matchedRow = candidate;
+        break;
+      }
+    }
+
+    if (!matchedRow) {
       res.status(401).json({ error: 'Invalid email/phone or password.' });
       return;
     }
 
-    const tenant = await getTenantById(row.tenantId);
+    const tenant = await getTenantById(matchedRow.tenantId);
     if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
       res.status(403).json({ error: 'School workspace is unavailable.' });
       return;
     }
 
-    const user = mapUserRow(row);
-    const token = signSessionToken(user, Number(row.sessionVersion ?? 1));
+    const user = mapUserRow(matchedRow);
+    const token = signSessionToken(user, Number(matchedRow.sessionVersion ?? 1));
     setSessionCookie(req, res, token);
     res.json({ user, tenant, token });
   } catch (err) {
@@ -655,11 +875,25 @@ app.post('/api/auth/google', async (req: Request, res: Response) => {
       return;
     }
 
+    let resolvedTenantId = parsed.tenantId?.trim() || '';
+    if (!resolvedTenantId && parsed.schoolSubdomain?.trim()) {
+      const normalized = normalizeSchoolSubdomain(parsed.schoolSubdomain);
+      const tRows = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.subdomain, normalized)).limit(1);
+      if (!tRows[0]) {
+        res.status(404).json({ error: `No registered school found for "${normalized}".` });
+        return;
+      }
+      resolvedTenantId = tRows[0].id;
+    }
+    if (!resolvedTenantId) {
+      resolvedTenantId = 'tenant_st_marys';
+    }
+
     const { user, sessionVersion } = await getOrCreateGoogleUser({
       uid: decoded.uid,
       email: decoded.email,
       name: decoded.name || decoded.email.split('@')[0],
-      tenantId: parsed.tenantId,
+      tenantId: resolvedTenantId,
     });
     const tenant = await getTenantById(user.tenantId);
     const token = signSessionToken(user, sessionVersion);
@@ -720,7 +954,22 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
   if (!parsed) return;
 
   try {
-    const tenant = await getTenantById(parsed.tenantId);
+    let resolvedTenantId = parsed.tenantId?.trim() || '';
+    if (!resolvedTenantId && parsed.schoolSubdomain?.trim()) {
+      const normalized = normalizeSchoolSubdomain(parsed.schoolSubdomain);
+      const tRows = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.subdomain, normalized)).limit(1);
+      if (!tRows[0]) {
+        res.status(404).json({ error: `No registered school found for "${normalized}".` });
+        return;
+      }
+      resolvedTenantId = tRows[0].id;
+    }
+    if (!resolvedTenantId) {
+      res.status(400).json({ error: 'Enter your school web address to join an existing school.' });
+      return;
+    }
+
+    const tenant = await getTenantById(resolvedTenantId);
     if (!tenant || (tenant.isDemo && !isDemoModeEnabled())) {
       res.status(404).json({ error: 'School tenant not found.' });
       return;
@@ -864,10 +1113,18 @@ app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
   if (!parsed) return;
 
   try {
-    const rows = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.tenantId, parsed.tenantId), eq(users.email, parsed.email.toLowerCase())));
+    let targetTenantId = parsed.tenantId?.trim() || '';
+    if (!targetTenantId && parsed.schoolSubdomain?.trim()) {
+      const normalized = normalizeSchoolSubdomain(parsed.schoolSubdomain);
+      const tRows = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.subdomain, normalized)).limit(1);
+      targetTenantId = tRows[0]?.id ?? '';
+    }
+    const rows = targetTenantId
+      ? await db
+          .select()
+          .from(users)
+          .where(and(eq(users.tenantId, targetTenantId), eq(users.email, parsed.email.toLowerCase())))
+      : await db.select().from(users).where(eq(users.email, parsed.email.toLowerCase()));
     const row = rows[0];
     let resetTokenPreview: string | undefined;
     if (row) {
@@ -1305,6 +1562,378 @@ app.post('/api/internal/cleanup/proctoring', async (req: Request, res: Response)
   }
 });
 
+// School Directory: Staff, Teachers, Students & Parents Management
+app.get(
+  '/api/admin/members',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const members = await getMembersForTenant(req.authUser!.tenantId);
+      const staffCount = members.filter((m) =>
+        ['teacher', 'principal', 'correspondent'].includes(m.role)
+      ).length;
+      const studentCount = members.filter((m) => m.role === 'student').length;
+      const parentCount = members.filter((m) => m.role === 'parent').length;
+      res.json({ members, counts: { staffCount, studentCount, parentCount } });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load school directory.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/members',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(createMemberSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const actor = req.authUser!;
+      if (!canActorAssignRole(actor.role, parsed.role)) {
+        res.status(403).json({
+          error: 'Only a Principal or Correspondent can add staff, teachers, or school administrators.',
+        });
+        return;
+      }
+
+      const cleanEmail = parsed.email.toLowerCase();
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.tenantId, actor.tenantId), eq(users.email, cleanEmail)))
+        .limit(1);
+      if (existing[0]) {
+        res.status(409).json({ error: 'A member with this email already exists in your school.' });
+        return;
+      }
+
+      let linkedStudentId: string | null = null;
+      if (parsed.role === 'parent' && parsed.studentEmail) {
+        const stuRows = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(
+            and(
+              eq(users.tenantId, actor.tenantId),
+              eq(users.email, parsed.studentEmail.toLowerCase()),
+              eq(users.role, 'student')
+            )
+          )
+          .limit(1);
+        linkedStudentId = stuRows[0]?.id ?? null;
+      }
+
+      const memberId = `u_${parsed.role.slice(0, 3)}_${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+      const rawPassword = parsed.password || crypto.randomBytes(12).toString('base64url');
+      const safeClassLabel = defaultClassLabelForRole(parsed.role, parsed.classLabel);
+
+      const inserted = await db
+        .insert(users)
+        .values({
+          id: memberId,
+          tenantId: actor.tenantId,
+          name: parsed.name.trim(),
+          email: cleanEmail,
+          phone: parsed.phone || '',
+          passwordHash: hashPassword(rawPassword),
+          role: parsed.role,
+          classLabel: safeClassLabel,
+          streakDays: parsed.role === 'student' ? 1 : 0,
+          linkedStudentId,
+          emailVerified: Boolean(parsed.password),
+          sessionVersion: 1,
+          createdAt: now,
+        })
+        .returning();
+
+      if (parsed.role === 'student') {
+        await db.insert(gamificationStats).values({
+          id: `gam_${crypto.randomUUID().slice(0, 8)}`,
+          tenantId: actor.tenantId,
+          userId: memberId,
+          xp: 0,
+          gamesWon: 0,
+          trophiesJson: '[]',
+          updatedAt: now,
+        });
+
+        if (parsed.parentEmail) {
+          const cleanParentEmail = parsed.parentEmail.toLowerCase();
+          const existingParent = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.tenantId, actor.tenantId), eq(users.email, cleanParentEmail)))
+            .limit(1);
+          if (existingParent[0]) {
+            await db
+              .update(users)
+              .set({ linkedStudentId: memberId })
+              .where(eq(users.id, existingParent[0].id));
+          } else {
+            await db.insert(users).values({
+              id: `u_par_${crypto.randomUUID().slice(0, 8)}`,
+              tenantId: actor.tenantId,
+              name: parsed.parentName?.trim() || `Parent of ${parsed.name.trim()}`,
+              email: cleanParentEmail,
+              phone: '',
+              passwordHash: hashPassword(crypto.randomBytes(12).toString('base64url')),
+              role: 'parent',
+              classLabel: `Parent · ${safeClassLabel}`,
+              streakDays: 0,
+              linkedStudentId: memberId,
+              emailVerified: false,
+              sessionVersion: 1,
+              createdAt: now,
+            });
+          }
+        }
+      }
+
+      let resetTokenPreview: string | undefined;
+      if (!parsed.password) {
+        const invite = await createAuthToken({
+          userId: memberId,
+          tenantId: actor.tenantId,
+          kind: 'password_reset',
+        });
+        if (shouldExposeAuthTokenPreview()) {
+          resetTokenPreview = invite.rawToken;
+        }
+      }
+
+      await logAuditEvent({
+        tenantId: actor.tenantId,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: 'member_created',
+        targetType: 'user',
+        targetId: memberId,
+        details: { role: parsed.role, email: cleanEmail, classLabel: safeClassLabel },
+      });
+
+      const members = await getMembersForTenant(actor.tenantId);
+      res.status(201).json({
+        member: mapUserRow(inserted[0]),
+        members,
+        ...(resetTokenPreview ? { resetTokenPreview } : {}),
+      });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to add school member.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/members/import',
+  requireAuth,
+  requireRole('principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(memberCsvImportSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const actor = req.authUser!;
+      const lines = parsed.csv
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      if (lines.length === 0) {
+        res.status(400).json({ error: 'CSV contains no rows.' });
+        return;
+      }
+
+      const firstCells = parseCsvLine(lines[0]).map((c) => c.toLowerCase());
+      const hasHeader = firstCells.includes('email') || firstCells.includes('name');
+      const dataLines = hasHeader ? lines.slice(1) : lines;
+
+      const summary: CsvImportSummary = {
+        importedCount: 0,
+        skippedCount: 0,
+        parentsLinkedCount: 0,
+        errors: [],
+        createdStudents: [],
+      };
+      const now = new Date().toISOString();
+
+      for (let i = 0; i < dataLines.length; i++) {
+        const rowNum = i + (hasHeader ? 2 : 1);
+        const cells = parseCsvLine(dataLines[i]);
+        const name = (cells[0] ?? '').trim();
+        const email = (cells[1] ?? '').trim().toLowerCase();
+        const phone = (cells[2] ?? '').trim();
+        const classOrDept = (cells[3] ?? '').trim();
+        const fifthCell = (cells[4] ?? '').trim();
+        const roleCell = fifthCell.toLowerCase();
+        const isFifthParentEmail = parsed.defaultRole === 'student' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fifthCell);
+        const assignedRole: UserRole =
+          roleCell === 'teacher' || roleCell === 'staff'
+            ? 'teacher'
+            : roleCell === 'parent'
+            ? 'parent'
+            : roleCell === 'principal'
+            ? 'principal'
+            : parsed.defaultRole;
+
+        if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          summary.errors.push({ row: rowNum, message: 'Provide valid full name and email.' });
+          continue;
+        }
+
+        const existing = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.tenantId, actor.tenantId), eq(users.email, email)))
+          .limit(1);
+        if (existing[0]) {
+          summary.skippedCount++;
+          continue;
+        }
+
+        const memberId = `u_${assignedRole.slice(0, 3)}_${crypto.randomUUID().slice(0, 8)}`;
+        const safeClass = defaultClassLabelForRole(assignedRole, classOrDept);
+        await db.insert(users).values({
+          id: memberId,
+          tenantId: actor.tenantId,
+          name,
+          email,
+          phone,
+          passwordHash: hashPassword(crypto.randomBytes(12).toString('base64url')),
+          role: assignedRole,
+          classLabel: safeClass,
+          streakDays: assignedRole === 'student' ? 1 : 0,
+          linkedStudentId: null,
+          emailVerified: false,
+          sessionVersion: 1,
+          createdAt: now,
+        });
+
+        if (assignedRole === 'student') {
+          await db.insert(gamificationStats).values({
+            id: `gam_${crypto.randomUUID().slice(0, 8)}`,
+            tenantId: actor.tenantId,
+            userId: memberId,
+            xp: 0,
+            gamesWon: 0,
+            trophiesJson: '[]',
+            updatedAt: now,
+          });
+
+          if (isFifthParentEmail) {
+            const pEmail = fifthCell.toLowerCase();
+            const existingParent = await db
+              .select({ id: users.id })
+              .from(users)
+              .where(and(eq(users.tenantId, actor.tenantId), eq(users.email, pEmail)))
+              .limit(1);
+            if (existingParent[0]) {
+              await db
+                .update(users)
+                .set({ linkedStudentId: memberId })
+                .where(eq(users.id, existingParent[0].id));
+              summary.parentsLinkedCount++;
+            } else {
+              await db.insert(users).values({
+                id: `u_par_${crypto.randomUUID().slice(0, 8)}`,
+                tenantId: actor.tenantId,
+                name: `Parent of ${name}`,
+                email: pEmail,
+                phone: '',
+                passwordHash: hashPassword(crypto.randomBytes(12).toString('base64url')),
+                role: 'parent',
+                classLabel: `Parent · ${safeClass}`,
+                streakDays: 0,
+                linkedStudentId: memberId,
+                emailVerified: false,
+                sessionVersion: 1,
+                createdAt: now,
+              });
+              summary.parentsLinkedCount++;
+            }
+          }
+        }
+
+        summary.importedCount++;
+        summary.createdStudents.push({ id: memberId, name, email, classLabel: safeClass });
+      }
+
+      await logAuditEvent({
+        tenantId: actor.tenantId,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: 'members_csv_imported',
+        targetType: 'users',
+        targetId: actor.tenantId,
+        details: {
+          defaultRole: parsed.defaultRole,
+          importedCount: summary.importedCount,
+          skippedCount: summary.skippedCount,
+        },
+      });
+
+      const members = await getMembersForTenant(actor.tenantId);
+      res.status(201).json({ ...summary, members });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to import school directory CSV.' });
+    }
+  }
+);
+
+app.delete(
+  '/api/admin/members/:memberId',
+  requireAuth,
+  requireRole('principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const memberId = String(req.params.memberId);
+
+      if (memberId === actor.id) {
+        res.status(400).json({ error: 'You cannot remove your own active administrator account.' });
+        return;
+      }
+
+      const targetRows = await db
+        .select()
+        .from(users)
+        .where(and(eq(users.tenantId, actor.tenantId), eq(users.id, memberId)))
+        .limit(1);
+      const target = targetRows[0];
+      if (!target) {
+        res.status(404).json({ error: 'Member not found in your school.' });
+        return;
+      }
+
+      if (target.role === 'principal' || target.role === 'correspondent') {
+        const adminRows = await db
+          .select({ total: count() })
+          .from(users)
+          .where(and(eq(users.tenantId, actor.tenantId), inArray(users.role, ['principal', 'correspondent'])));
+        if (Number(adminRows[0]?.total ?? 0) <= 1) {
+          res.status(400).json({ error: 'Cannot remove the sole administrator of this school.' });
+          return;
+        }
+      }
+
+      await deleteStudentData(actor.tenantId, memberId, actor);
+      const members = await getMembersForTenant(actor.tenantId);
+      res.json({ ok: true, members });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to remove member.' });
+    }
+  }
+);
+
 // Teacher Roster, Bulk CSV Student Import & Parent-Child Linking
 app.get(
   '/api/teacher/students',
@@ -1591,7 +2220,7 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
   try {
     const user = req.authUser!;
     const today = new Date().toISOString().slice(0, 10);
-    const [qs, completions] = await Promise.all([
+    const [qs, recentCompletions, posts, gamification, tenantTests] = await Promise.all([
       getDailyPracticeQuestions(user.tenantId),
       db
         .select()
@@ -1599,14 +2228,20 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
         .where(
           and(
             eq(practiceCompletions.tenantId, user.tenantId),
-            eq(practiceCompletions.userId, user.id),
-            eq(practiceCompletions.practiceDate, today)
+            eq(practiceCompletions.userId, user.id)
           )
         )
         .orderBy(desc(practiceCompletions.createdAt))
-        .limit(1),
+        .limit(10),
+      getClassroomPosts(user.tenantId),
+      getGamificationOverview(user.tenantId, user),
+      getTestsForTenant(user.tenantId),
     ]);
-    const completion = completions[0];
+    const completion = recentCompletions.find((c) => c.practiceDate === today);
+    const announcements = posts
+      .filter((p) => p.kind === 'announcement')
+      .slice(0, 5);
+    const nextExam = tenantTests.find((t) => t.published) ?? tenantTests[0];
 
     res.json({
       studentName: user.name,
@@ -1622,6 +2257,18 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
         options: q.options,
         chapter: q.chapter,
       })),
+      announcements,
+      unreadAnnouncementsCount: announcements.length,
+      rank: gamification.rank,
+      xp: gamification.xp,
+      leaderboard: gamification.leaderboard.slice(0, 6),
+      recentPractice: recentCompletions.map((c) => ({
+        practiceDate: c.practiceDate,
+        chapter: c.chapter,
+        score: c.score,
+        total: c.total,
+      })),
+      upcomingExamTitle: nextExam?.title ?? null,
     });
   } catch (err) {
     reportError(err, req);
@@ -2185,11 +2832,97 @@ app.post(
 // Classrooms (Announcements, Assignments, Doubt Corner)
 app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const [posts, tenantLessons] = await Promise.all([
-      getClassroomPosts(req.authUser!.tenantId),
-      getLessonsForTenant(req.authUser!.tenantId),
-    ]);
-    res.json({ posts, lessons: tenantLessons });
+    const user = req.authUser!;
+    const [posts, tenantLessons, bankQuestions, tenantTests, tenant, completions, examAttempts] =
+      await Promise.all([
+        getClassroomPosts(user.tenantId),
+        getLessonsForTenant(user.tenantId),
+        getQuestionsForTenant(user.tenantId),
+        getTestsForTenant(user.tenantId),
+        getTenantById(user.tenantId),
+        db
+          .select()
+          .from(practiceCompletions)
+          .where(
+            and(
+              eq(practiceCompletions.tenantId, user.tenantId),
+              eq(practiceCompletions.userId, user.id)
+            )
+          )
+          .orderBy(desc(practiceCompletions.createdAt))
+          .limit(20),
+        user.role === 'student'
+          ? getExamAttemptsForTenant(user.tenantId, user.id)
+          : getExamAttemptsForTenant(user.tenantId),
+      ]);
+
+    const activeExamQuestionIds = new Set(tenantTests.flatMap((t) => t.questionIds));
+    const safeBankPyqs = bankQuestions
+      .filter((q) => user.role !== 'student' || !activeExamQuestionIds.has(q.id))
+      .map((q) => ({
+        id: q.id,
+        subject: q.subject,
+        chapter: q.chapter,
+        difficulty: String(q.difficulty),
+        yearTag: q.yearTag,
+        type: q.type,
+        prompt: q.prompt,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+      }));
+
+    let competitiveNotes: Array<{
+      id: string;
+      track: string;
+      subject: string;
+      chapter: string;
+      title: string;
+      ncertMapping: string;
+      summary: string;
+      content: string;
+    }> = [];
+    let competitivePyqs: typeof safeBankPyqs = [];
+
+    if (tenant?.plan === 'enterprise_premium') {
+      const comp = await getCompetitiveOverview(tenant);
+      competitiveNotes = comp.notes.map((n) => ({
+        id: n.id,
+        track: n.track,
+        subject: n.subject,
+        chapter: n.chapter,
+        title: n.title,
+        ncertMapping: n.ncertMapping,
+        summary: n.summary,
+        content: n.content,
+      }));
+      competitivePyqs = comp.questions.map((cq) => ({
+        id: cq.id,
+        subject: cq.subject,
+        chapter: cq.chapter,
+        difficulty: String(cq.difficulty),
+        yearTag: cq.yearTag,
+        type: 'mcq',
+        prompt: cq.prompt,
+        options: cq.options,
+        correctAnswer: cq.correctAnswer,
+        explanation: cq.solution,
+      }));
+    }
+
+    res.json({
+      posts,
+      lessons: tenantLessons,
+      pyqQuestions: [...safeBankPyqs, ...competitivePyqs],
+      competitiveNotes,
+      quizHistory: completions.map((c) => ({
+        practiceDate: c.practiceDate,
+        chapter: c.chapter,
+        score: c.score,
+        total: c.total,
+      })),
+      examAttempts,
+    });
   } catch (err) {
     reportError(err, req);
     res.status(500).json({ error: 'Failed to load classrooms.' });
@@ -3815,7 +4548,11 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response, next: NextFunction) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js data",
     "lint": "tsc --noEmit",
     "db:seed": "tsx server/migrate_seed.ts",
-    "test": "tsx --test src/shared/scoring.test.ts server/phase3.test.ts server/production.test.ts server/hardening.test.ts",
+    "test": "tsx --test src/shared/scoring.test.ts src/shared/classroomWorkspace.test.ts src/shared/schoolRegistration.test.ts server/phase3.test.ts server/production.test.ts server/hardening.test.ts server/school_onboarding.test.ts",
     "scan:secrets": "tsx server/bundle_scan.ts",
     "loadtest": "tsx server/loadtest.ts"
   },

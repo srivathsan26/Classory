@@ -1,12 +1,59 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, FilePlus2, Link2, MessageSquare, Plus, Upload, Users } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowRight, BookOpen, FilePlus2, Grid, Link2, MessageSquare, Plus, Upload, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { ClassroomPost, CsvImportSummary, LessonNote, UserProfile } from '../shared/types';
+import { SubjectWorkspace } from '../components/SubjectWorkspace';
+import { getSubjectDescriptor, SUBJECT_CATALOG } from '../shared/classroomWorkspace';
+import type { PyqQuestionLike } from '../shared/classroomWorkspace';
+import type {
+  ClassroomPost,
+  CsvImportSummary,
+  ExamAttemptSummary,
+  LessonNote,
+  PracticeQuestion,
+  PracticeSubmissionResult,
+  UserProfile,
+} from '../shared/types';
+
+interface ClassroomsApiPayload {
+  posts: ClassroomPost[];
+  lessons: LessonNote[];
+  pyqQuestions?: PyqQuestionLike[];
+  competitiveNotes?: Array<{
+    id: string;
+    track: string;
+    subject: string;
+    chapter: string;
+    title: string;
+    ncertMapping: string;
+    summary: string;
+    content: string;
+  }>;
+  quizHistory?: Array<{ practiceDate: string; chapter: string; score: number; total: number }>;
+  examAttempts?: ExamAttemptSummary[];
+}
+
+interface HomePracticeSeed {
+  chapterTitle: string;
+  questions: PracticeQuestion[];
+}
 
 export const ClassroomsPage: React.FC = () => {
-  const { user, apiFetch } = useAuth();
+  const { user, apiFetch, refreshUser } = useAuth();
+  const { subjectKey } = useParams<{ subjectKey?: string }>();
+  const activeSubject = getSubjectDescriptor(subjectKey);
+
   const [posts, setPosts] = useState<ClassroomPost[]>([]);
   const [lessons, setLessons] = useState<LessonNote[]>([]);
+  const [pyqQuestions, setPyqQuestions] = useState<PyqQuestionLike[]>([]);
+  const [competitiveNotes, setCompetitiveNotes] = useState<NonNullable<ClassroomsApiPayload['competitiveNotes']>>([]);
+  const [quizHistory, setQuizHistory] = useState<NonNullable<ClassroomsApiPayload['quizHistory']>>([]);
+  const [examAttempts, setExamAttempts] = useState<ExamAttemptSummary[]>([]);
+  const [dailyPractice, setDailyPractice] = useState<HomePracticeSeed>({
+    chapterTitle: 'Chemical reactions',
+    questions: [],
+  });
+
   const [students, setStudents] = useState<UserProfile[]>([]);
   const [filterKind, setFilterKind] = useState<'all' | 'announcement' | 'assignment' | 'doubt'>('all');
 
@@ -19,7 +66,7 @@ export const ClassroomsPage: React.FC = () => {
   // Import lesson note form (for teachers/principals)
   const [showLessonForm, setShowLessonForm] = useState(false);
   const [lessonSubject, setLessonSubject] = useState('Physics');
-  const [lessonChapter, setLessonChapter] = useState('Laws of Motion');
+  const [lessonChapter, setLessonChapter] = useState('Motion under Gravity');
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonContent, setLessonContent] = useState('');
   const [lessonStatus, setLessonStatus] = useState('');
@@ -38,9 +85,24 @@ export const ClassroomsPage: React.FC = () => {
   const isStaff = user?.role === 'teacher' || user?.role === 'principal' || user?.role === 'correspondent';
 
   const loadData = async () => {
-    const res = await apiFetch<{ posts: ClassroomPost[]; lessons: LessonNote[] }>('/api/classrooms');
+    const [res, homeRes] = await Promise.all([
+      apiFetch<ClassroomsApiPayload>('/api/classrooms'),
+      apiFetch<HomePracticeSeed>('/api/student/home').catch(() => ({
+        chapterTitle: 'Chemical reactions',
+        questions: [],
+      })),
+    ]);
     setPosts(res.posts ?? []);
     setLessons(res.lessons ?? []);
+    setPyqQuestions(res.pyqQuestions ?? []);
+    setCompetitiveNotes(res.competitiveNotes ?? []);
+    setQuizHistory(res.quizHistory ?? []);
+    setExamAttempts(res.examAttempts ?? []);
+    setDailyPractice({
+      chapterTitle: homeRes.chapterTitle || 'Chemical reactions',
+      questions: homeRes.questions ?? [],
+    });
+
     if (isStaff) {
       const stuRes = await apiFetch<{ students: UserProfile[] }>('/api/teacher/students');
       const list = stuRes.students ?? [];
@@ -61,7 +123,7 @@ export const ClassroomsPage: React.FC = () => {
       method: 'POST',
       body: JSON.stringify({
         classLabel: user?.classLabel || 'Class 11',
-        subject: 'Science',
+        subject: activeSubject?.title || 'Science',
         kind: postKind,
         title: postTitle,
         body: postBody,
@@ -90,7 +152,7 @@ export const ClassroomsPage: React.FC = () => {
     setLessonTitle('');
     setLessonContent('');
     setShowLessonForm(false);
-    setLessonStatus('Lesson note imported! Clay AI can now tutor students directly from this material.');
+    setLessonStatus('Lesson note imported! Available inside Materials & Clay AI.');
   };
 
   const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -147,47 +209,187 @@ export const ClassroomsPage: React.FC = () => {
     }
   };
 
+  const handleSubmitDailyQuiz = async (selectedIndices: number[]) => {
+    const res = await apiFetch<PracticeSubmissionResult>('/api/student/practice/submit', {
+      method: 'POST',
+      body: JSON.stringify({ selectedIndices }),
+    });
+    await loadData();
+    await refreshUser();
+    return res;
+  };
+
+  // Pages 3–7 Subject Workspace View
+  if (activeSubject) {
+    return (
+      <div className="space-y-6">
+        {lessonStatus && (
+          <div role="status" className="rounded-2xl bg-[var(--teal-50)] p-4 text-xs font-semibold text-[var(--teal-900)]">
+            {lessonStatus}
+          </div>
+        )}
+
+        {showLessonForm && isStaff && (
+          <form onSubmit={handleImportLesson} className="classory-card p-6 space-y-4">
+            <h2 className="text-base font-bold">Add study note to {activeSubject.title}</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                value={lessonSubject}
+                onChange={(e) => setLessonSubject(e.target.value)}
+                placeholder="Subject"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={lessonChapter}
+                onChange={(e) => setLessonChapter(e.target.value)}
+                placeholder="Chapter"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                required
+                value={lessonTitle}
+                onChange={(e) => setLessonTitle(e.target.value)}
+                placeholder="Lesson title (e.g. NCERT Ch. 3)"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
+              />
+            </div>
+            <textarea
+              rows={4}
+              required
+              value={lessonContent}
+              onChange={(e) => setLessonContent(e.target.value)}
+              placeholder="Paste existing notes, definitions, and solved examples…"
+              className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLessonForm(false)}
+                className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Save note
+              </button>
+            </div>
+          </form>
+        )}
+
+        <SubjectWorkspace
+          subject={activeSubject}
+          lessons={lessons}
+          competitiveNotes={competitiveNotes}
+          pyqQuestions={pyqQuestions}
+          quizHistory={quizHistory}
+          examAttempts={examAttempts}
+          dailyQuestions={dailyPractice.questions}
+          dailyChapterTitle={dailyPractice.chapterTitle}
+          onSubmitDailyQuiz={handleSubmitDailyQuiz}
+          isStaff={isStaff}
+          onOpenLessonModal={(subjTitle) => {
+            setLessonSubject(subjTitle);
+            setShowLessonForm((v) => !v);
+          }}
+        />
+      </div>
+    );
+  }
+
   const visiblePosts = posts.filter((p) => filterKind === 'all' || p.kind === filterKind);
 
+  // Page 2 Wireframe: Classrooms Subject Cards (Phy, Che, Math, Bio + Games) + Feed / Staff Roster below
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">The class, in one place</p>
-          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Classrooms &amp; Notes</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">Classrooms</h1>
+          <p className="mt-0.5 text-sm text-[var(--grey-text)]">
+            Choose a subject for Materials, PYQs, Quiz, and Grades, or play Brain Games.
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {isStaff && (
             <>
+              <Link
+                to="/app/directory"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap"
+              >
+                <Users className="h-4 w-4 text-[var(--teal-900)]" />
+                Staff &amp; Students
+              </Link>
               <button
                 type="button"
                 onClick={() => setShowRosterPanel((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer whitespace-nowrap"
               >
-                <Users className="h-4 w-4 text-[var(--teal-900)]" />
-                Roster &amp; CSV Import ({students.length})
+                <Upload className="h-4 w-4 text-[var(--teal-900)]" />
+                Roster CSV ({students.length})
               </button>
               <button
                 type="button"
                 onClick={() => setShowLessonForm((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer whitespace-nowrap"
               >
                 <FilePlus2 className="h-4 w-4 text-[var(--teal-900)]" />
-                Import existing notes
+                Import notes
               </button>
             </>
           )}
           <button
             type="button"
             onClick={() => setShowPostForm((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 cursor-pointer whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             New post / doubt
           </button>
         </div>
       </div>
+
+      {/* Page 2 Subject Grid: Phy, Che, Math, Bio, GAMES */}
+      <section aria-label="Subjects and games" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {SUBJECT_CATALOG.map((subj) => (
+          <Link
+            key={subj.key}
+            to={`/app/classrooms/${subj.key}`}
+            className="classory-card group p-6 hover:border-[var(--teal-500)] transition-colors flex items-start justify-between gap-4"
+          >
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--teal-900)]">
+                {subj.shortLabel}
+              </div>
+              <h2 className="mt-1 text-xl font-bold text-[var(--ink)]">{subj.title}</h2>
+              <p className="mt-1.5 text-xs text-[var(--grey-text)] leading-relaxed">{subj.description}</p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] mt-1 shrink-0" />
+          </Link>
+        ))}
+
+        <Link
+          to="/app/games"
+          className="rounded-[20px] border border-[var(--grey-border)] bg-[var(--peach-50)] p-6 hover:border-[var(--teal-500)] transition-colors flex items-start justify-between gap-4"
+        >
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--red)]">
+              <Grid className="h-3.5 w-3.5" />
+              GAMES
+            </div>
+            <h2 className="mt-1 text-xl font-bold text-[var(--ink)]">Brain Games</h2>
+            <p className="mt-1.5 text-xs text-[var(--grey-text)] leading-relaxed">
+              4×4 Science Sudoku, Element Memory &amp; Logic challenges.
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 text-[var(--ink)] mt-1 shrink-0" />
+        </Link>
+      </section>
 
       {lessonStatus && (
         <div role="status" className="rounded-2xl bg-[var(--teal-50)] p-4 text-xs font-semibold text-[var(--teal-900)]">
@@ -197,7 +399,7 @@ export const ClassroomsPage: React.FC = () => {
 
       {showRosterPanel && isStaff && (
         <div className="classory-card p-6 space-y-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold">Bulk Student CSV Import &amp; Parent Linking</h2>
               <p className="text-xs text-[var(--grey-text)]">
@@ -298,7 +500,7 @@ export const ClassroomsPage: React.FC = () => {
 
       {showLessonForm && isStaff && (
         <form onSubmit={handleImportLesson} className="classory-card p-6 space-y-4">
-          <h2 className="text-base font-bold">Import teacher notes (grounds Clay AI)</h2>
+          <h2 className="text-base font-bold">Import teacher notes (Materials &amp; Clay AI)</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <input
               type="text"
@@ -400,28 +602,31 @@ export const ClassroomsPage: React.FC = () => {
         </form>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Feed */}
+      {/* Classroom Feed & Imported Notes below Subject Grid */}
+      <div className="border-t border-[var(--grey-border)] pt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-4">
-          <div className="flex flex-wrap gap-1.5">
-            {(['all', 'announcement', 'assignment', 'doubt'] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFilterKind(k)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold capitalize cursor-pointer ${
-                  filterKind === k
-                    ? 'bg-[var(--teal-900)] text-white'
-                    : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
-                }`}
-              >
-                {k === 'all' ? 'All updates' : `${k}s`}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold">Updates &amp; Doubts</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(['all', 'announcement', 'assignment', 'doubt'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFilterKind(k)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer ${
+                    filterKind === k
+                      ? 'bg-[var(--teal-900)] text-white'
+                      : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
+                  }`}
+                >
+                  {k === 'all' ? 'All' : `${k}s`}
+                </button>
+              ))}
+            </div>
           </div>
 
           {visiblePosts.map((post) => (
-            <div key={post.id} className="classory-card p-5 space-y-2">
+            <div key={post.id} className="classory-card p-5 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-[var(--grey-text)]">
                 <span className="font-semibold text-[var(--teal-900)] capitalize">
                   {post.kind} · {post.classLabel} · {post.subject}
@@ -434,7 +639,6 @@ export const ClassroomsPage: React.FC = () => {
           ))}
         </div>
 
-        {/* Uploaded Lessons Library */}
         <div className="lg:col-span-5 space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold">
             <BookOpen className="h-4 w-4 text-[var(--teal-900)]" />
@@ -446,10 +650,10 @@ export const ClassroomsPage: React.FC = () => {
                 {l.subject} · {l.chapter}
               </div>
               <div className="text-sm font-bold">{l.title}</div>
-              <p className="text-xs text-[var(--grey-text)] line-clamp-3">{l.content}</p>
-              <div className="flex items-center gap-1.5 text-[11px] text-[var(--grey-text)] pt-1">
+              <p className="text-xs text-[var(--grey-text)] line-clamp-2">{l.content}</p>
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--grey-text)] pt-0.5">
                 <MessageSquare className="h-3 w-3" />
-                <span>Used by Clay AI · {l.teacherName}</span>
+                <span>Clay AI source · {l.teacherName}</span>
               </div>
             </div>
           ))}

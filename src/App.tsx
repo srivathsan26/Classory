@@ -10,6 +10,7 @@ import { ClayAiPage } from './pages/ClayAiPage';
 import { CodeLoopPage } from './pages/CodeLoopPage';
 import { ComingNextPage } from './pages/ComingNextPage';
 import { CoursesPage } from './pages/CoursesPage';
+import { DirectoryPage } from './pages/DirectoryPage';
 import { DrivePage } from './pages/DrivePage';
 import { ExamRunnerPage } from './pages/ExamRunnerPage';
 import { GamificationPage } from './pages/GamificationPage';
@@ -97,6 +98,7 @@ export default function App() {
           >
             <Route index element={<RoleHome />} />
             <Route path="classrooms" element={<ClassroomsPage />} />
+            <Route path="classrooms/:subjectKey" element={<ClassroomsPage />} />
             <Route path="practice" element={<StudentHomePage startPracticeOpen />} />
             <Route path="courses" element={<CoursesPage />} />
             <Route path="neet-jee" element={<NeetJeePage />} />
@@ -135,6 +137,14 @@ export default function App() {
               element={
                 <RequireRole roles={['teacher', 'principal', 'correspondent']}>
                   <AnalyticsPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="directory"
+              element={
+                <RequireRole roles={['teacher', 'principal', 'correspondent']}>
+                  <DirectoryPage />
                 </RequireRole>
               }
             />
