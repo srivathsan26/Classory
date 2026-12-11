@@ -102,7 +102,7 @@ export const ParentViewPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">{tenant?.name} · Parent View</p>
+          <p className="eyebrow text-[var(--teal-ink)]">{tenant?.name} · Parent View</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
             {data.studentName} · {data.classLabel}
           </h1>
@@ -111,7 +111,7 @@ export const ParentViewPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-2xl bg-[var(--teal-50)] px-4 py-2.5 text-sm font-bold text-[var(--teal-900)]">
+        <div className="inline-flex items-center gap-2 rounded-2xl bg-[var(--teal-surface)] px-4 py-2.5 text-sm font-bold text-[var(--teal-ink)]">
           <TrendingUp className="h-4 w-4" />
           <span>↑ {data.monthlyDeltaPercent}% this month</span>
         </div>
@@ -120,7 +120,7 @@ export const ParentViewPage: React.FC = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="classory-card classory-card-interactive p-5 flex items-center gap-4">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <CalendarCheck className="h-5 w-5" />
           </span>
           <div>
@@ -194,7 +194,7 @@ export const ParentViewPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl bg-[var(--teal-50)] p-3.5 text-xs text-[var(--ink)]">
+          <div className="mt-5 rounded-xl bg-[var(--teal-surface)] p-3.5 text-xs text-[var(--ink)]">
             <strong>Recent activity:</strong> {data.recentNote}
           </div>
         </div>
@@ -205,21 +205,21 @@ export const ParentViewPage: React.FC = () => {
         <section className="classory-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 font-bold text-base">
-              <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+              <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
               <span>Minor Privacy &amp; Guardian Consent Controls</span>
             </div>
             <button
               type="button"
               onClick={handleDownloadChildExport}
-              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
+              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+              <Download className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
               Export child records (JSON)
             </button>
           </div>
 
           {consentMsg && (
-            <div role="status" className="rounded-xl bg-[var(--teal-50)] p-3 text-xs font-semibold text-[var(--teal-900)]">
+            <div role="status" className="rounded-xl bg-[var(--teal-surface)] p-3 text-xs font-semibold text-[var(--teal-ink)]">
               {consentMsg}
             </div>
           )}
@@ -243,7 +243,7 @@ export const ParentViewPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleParentConsentToggle(false)}
-                className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 font-semibold text-[var(--grey-text)] whitespace-nowrap shrink-0 cursor-pointer"
+                className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 font-semibold text-[var(--grey-text)] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Withdraw
               </button>

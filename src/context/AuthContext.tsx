@@ -75,6 +75,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   setTenantBranding: (updated: TenantBranding) => void;
+  syncSession: (user: UserProfile, nextToken: string | null) => void;
   refreshUser: () => Promise<void>;
 }
 
@@ -367,6 +368,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSchoolContext((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
   }, []);
 
+  const syncSession = useCallback((nextUser: UserProfile, nextToken: string | null) => {
+    setUser(nextUser);
+    setToken(nextToken);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -388,6 +394,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         logoutAll,
         setTenantBranding,
+        syncSession,
         refreshUser,
       }}
     >

@@ -10,9 +10,11 @@ import {
   GraduationCap,
   KeyRound,
   Lock,
+  Moon,
   Palette,
   School,
   ShieldCheck,
+  Sun,
   Upload,
   UserPlus,
   Users,
@@ -20,6 +22,7 @@ import {
 } from 'lucide-react';
 import { BrandMark, ClassoryLogo } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   BOARD_OPTIONS,
   deriveShortName,
@@ -49,6 +52,7 @@ export const LoginPage: React.FC = () => {
     resetPassword,
     verifyEmail,
   } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -362,28 +366,38 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--grey-50)] text-[var(--ink)] flex flex-col">
-      <header className="border-b border-[var(--grey-border)] bg-white">
+    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink)] flex flex-col">
+      <header className="border-b border-[var(--grey-border)] bg-[var(--surface-card)]">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
           {schoolContext ? <BrandMark tenant={schoolContext} compact /> : <ClassoryLogo compact showTagline />}
-          <div className="flex items-center gap-4 text-xs font-semibold text-[var(--grey-text)]">
+          <div className="flex items-center gap-3 sm:gap-4 text-xs font-semibold text-[var(--grey-text)]">
             <button
               type="button"
               onClick={() => {
                 setMode(mode === 'login' ? 'register-school' : 'login');
                 setError('');
               }}
-              className="hover:text-[var(--teal-900)] whitespace-nowrap cursor-pointer"
+              className="hover:text-[var(--teal-ink)] whitespace-nowrap cursor-pointer"
             >
               {mode === 'login' ? 'Register a new school' : 'Sign in to school'}
             </button>
             <button
               type="button"
               onClick={openLegalModal}
-              className="inline-flex items-center gap-1.5 hover:text-[var(--teal-900)] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-[var(--teal-ink)] whitespace-nowrap cursor-pointer"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Privacy &amp; Terms</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              data-testid="login-theme-toggle"
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="classory-btn flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5 text-[var(--coral)]" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
           </div>
         </div>
@@ -396,7 +410,7 @@ export const LoginPage: React.FC = () => {
             {schoolContext && mode !== 'register-school' ? (
               <>
                 <div>
-                  <p className="eyebrow text-[var(--teal-900)]">Independent School Portal</p>
+                  <p className="eyebrow text-[var(--teal-ink)]">Independent School Portal</p>
                   <div className="mt-3">
                     <BrandMark tenant={schoolContext} />
                   </div>
@@ -407,12 +421,12 @@ export const LoginPage: React.FC = () => {
 
                 <div className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-2.5 text-xs text-[var(--grey-text)]">
                   <div className="flex items-center gap-2">
-                    <Building2 className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                    <Building2 className="h-3.5 w-3.5 text-[var(--teal-ink)] shrink-0" />
                     <span className="font-medium text-[var(--ink)]">{schoolContext.subdomain}</span>
                   </div>
                   {schoolContext.branchName && (
                     <div className="flex items-center gap-2">
-                      <School className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                      <School className="h-3.5 w-3.5 text-[var(--teal-ink)] shrink-0" />
                       <span>{schoolContext.branchName}</span>
                     </div>
                   )}
@@ -423,8 +437,8 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 {schoolContext.needsAdminSetup && (
-                  <div className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-4 space-y-2">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                  <div className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-surface)] p-4 space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                       First-time School Setup Required
                     </div>
                     <p className="text-xs text-[var(--ink)]">
@@ -453,7 +467,7 @@ export const LoginPage: React.FC = () => {
                       setMode('register-school');
                       setError('');
                     }}
-                    className="text-xs font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
                   >
                     Setting up another independent school? Register school workspace →
                   </button>
@@ -462,7 +476,7 @@ export const LoginPage: React.FC = () => {
             ) : (
               <>
                 <div>
-                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                     <GraduationCap className="h-4 w-4" />
                     <span>Independent School Workspace</span>
                   </div>
@@ -485,7 +499,7 @@ export const LoginPage: React.FC = () => {
                     </div>
                   </li>
                   <li className="flex items-start gap-3 rounded-xl p-2 -mx-2 transition-colors hover:bg-[var(--grey-50)]">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
                       <Users className="h-4 w-4" />
                     </span>
                     <div>
@@ -496,7 +510,7 @@ export const LoginPage: React.FC = () => {
                     </div>
                   </li>
                   <li className="flex items-start gap-3 rounded-xl p-2 -mx-2 transition-colors hover:bg-[var(--grey-50)]">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
                       <BookOpenCheck className="h-4 w-4" />
                     </span>
                     <div>
@@ -518,7 +532,7 @@ export const LoginPage: React.FC = () => {
                       setMode('login');
                       setError('');
                     }}
-                    className="classory-btn rounded-lg border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--teal-900)] hover:border-[var(--teal-500)] whitespace-nowrap cursor-pointer"
+                    className="classory-btn rounded-lg border border-[var(--grey-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:border-[var(--teal-500)] whitespace-nowrap cursor-pointer"
                   >
                     Sign in
                   </button>
@@ -537,7 +551,7 @@ export const LoginPage: React.FC = () => {
                   setError('');
                 }}
                 className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === 'register-school' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                  mode === 'register-school' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
                 Register school
@@ -549,7 +563,7 @@ export const LoginPage: React.FC = () => {
                   setError('');
                 }}
                 className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === 'login' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                  mode === 'login' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
                 Sign in
@@ -561,7 +575,7 @@ export const LoginPage: React.FC = () => {
                   setError('');
                 }}
                 className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === 'signup' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                  mode === 'signup' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
                 Join school
@@ -574,7 +588,7 @@ export const LoginPage: React.FC = () => {
                     setError('');
                   }}
                   className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    mode === 'bootstrap' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                    mode === 'bootstrap' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                   }`}
                 >
                   Admin setup
@@ -587,7 +601,7 @@ export const LoginPage: React.FC = () => {
                   setError('');
                 }}
                 className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === 'forgot' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                  mode === 'forgot' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
                 }`}
               >
                 Reset password
@@ -597,7 +611,7 @@ export const LoginPage: React.FC = () => {
             {statusMsg && (
               <div
                 role="status"
-                className="mt-4 rounded-xl bg-[var(--teal-50)] px-3.5 py-2.5 text-xs font-medium text-[var(--teal-900)]"
+                className="mt-4 rounded-xl bg-[var(--teal-surface)] px-3.5 py-2.5 text-xs font-medium text-[var(--teal-ink)]"
               >
                 {statusMsg}
               </div>
@@ -672,7 +686,7 @@ export const LoginPage: React.FC = () => {
                         id="reg-board"
                         value={board}
                         onChange={(e) => setBoard(e.target.value as BoardAffiliation)}
-                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
                       >
                         {BOARD_OPTIONS.map((opt) => (
                           <option key={opt} value={opt}>
@@ -755,7 +769,7 @@ export const LoginPage: React.FC = () => {
                         id="reg-plan"
                         value={plan}
                         onChange={(e) => setPlan(e.target.value as PlanTier)}
-                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2.5 text-sm"
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-sm"
                       >
                         <option value="enterprise_premium">Enterprise Premium</option>
                         <option value="enterprise_basic">Enterprise Basic</option>
@@ -765,7 +779,7 @@ export const LoginPage: React.FC = () => {
                       <label htmlFor="reg-color" className="block text-xs font-semibold mb-1">
                         Brand colour
                       </label>
-                      <div className="flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-2.5 py-1.5">
+                      <div className="flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5">
                         <input
                           id="reg-color"
                           type="color"
@@ -785,7 +799,7 @@ export const LoginPage: React.FC = () => {
                         htmlFor="reg-logo-file"
                         className="flex h-[42px] items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--grey-border)] bg-[var(--grey-50)] px-3 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-500)] cursor-pointer"
                       >
-                        <Upload className="h-3.5 w-3.5 text-[var(--teal-900)] shrink-0" />
+                        <Upload className="h-3.5 w-3.5 text-[var(--teal-ink)] shrink-0" />
                         <span className="truncate">{logoUrl ? 'Logo attached' : 'Upload image'}</span>
                         <input
                           id="reg-logo-file"
@@ -860,7 +874,7 @@ export const LoginPage: React.FC = () => {
                         id="reg-adm-role"
                         value={regAdminRole}
                         onChange={(e) => setRegAdminRole(e.target.value as 'principal' | 'correspondent')}
-                        className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm"
+                        className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm"
                       >
                         <option value="principal">Principal</option>
                         <option value="correspondent">Correspondent / Management</option>
@@ -934,7 +948,7 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   disabled={busy}
                   onClick={handleGoogleLogin}
-                  className="classory-btn w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] disabled:opacity-60 cursor-pointer"
+                  className="classory-btn w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] disabled:opacity-60 cursor-pointer"
                 >
                   <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
                     <path
@@ -999,7 +1013,7 @@ export const LoginPage: React.FC = () => {
                           setMode('forgot');
                           setError('');
                         }}
-                        className="text-[11px] font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -1021,7 +1035,7 @@ export const LoginPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setShowDomainInput(true)}
-                          className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-900)] cursor-pointer"
+                          className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-ink)] cursor-pointer"
                         >
                           Specify school web address (optional)
                         </button>
@@ -1056,7 +1070,7 @@ export const LoginPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowVerifyBox((v) => !v)}
-                      className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-900)] cursor-pointer"
+                      className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-ink)] cursor-pointer"
                     >
                       Have an email verification token?
                     </button>
@@ -1079,7 +1093,7 @@ export const LoginPage: React.FC = () => {
                         value={verifyTokenInput}
                         onChange={(e) => setVerifyTokenInput(e.target.value)}
                         placeholder="Paste verification token"
-                        className="flex-1 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                        className="flex-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
                       />
                       <button
                         type="submit"
@@ -1177,7 +1191,7 @@ export const LoginPage: React.FC = () => {
                       id="signup-role"
                       value={role}
                       onChange={(e) => setRole(e.target.value as UserRole)}
-                      className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm"
                     >
                       <option value="student">Student</option>
                       <option value="teacher">Teacher</option>
@@ -1275,7 +1289,7 @@ export const LoginPage: React.FC = () => {
                       id="adm-role"
                       value={adminRole}
                       onChange={(e) => setAdminRole(e.target.value as 'principal' | 'correspondent')}
-                      className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm"
                     >
                       <option value="principal">Principal</option>
                       <option value="correspondent">Correspondent / Trust Office</option>
@@ -1423,7 +1437,7 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="classory-btn w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-white cursor-pointer"
+                    className="classory-btn w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-[var(--surface-canvas)] cursor-pointer"
                   >
                     Update password &amp; sign out old sessions
                   </button>
@@ -1441,7 +1455,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={openLegalModal}
-                className="font-semibold text-[var(--teal-900)] hover:underline shrink-0 cursor-pointer"
+                className="font-semibold text-[var(--teal-ink)] hover:underline shrink-0 cursor-pointer"
               >
                 School Terms
               </button>
@@ -1471,7 +1485,7 @@ export const LoginPage: React.FC = () => {
             >
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                     Policy Version {legalDoc.policyVersion}
                   </div>
                   <h2 id="legal-modal-title" className="text-lg font-bold">

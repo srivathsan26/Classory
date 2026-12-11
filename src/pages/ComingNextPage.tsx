@@ -37,13 +37,13 @@ export const ComingNextPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">School Operations Roadmap</p>
+          <p className="eyebrow text-[var(--teal-ink)]">School Operations Roadmap</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Coming next to your campus</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)] max-w-2xl">
             These four operational modules are on our upcoming release roadmap. Partnering schools in Kovilpatti and across Tamil Nadu shape the workflows before launch.
           </p>
         </div>
-        <span className="eyebrow text-[var(--teal-900)]">
+        <span className="eyebrow text-[var(--teal-ink)]">
           Roadmap Preview · Upcoming Modules
         </span>
       </div>
@@ -54,14 +54,14 @@ export const ComingNextPage: React.FC = () => {
           return (
             <div
               key={mod.title}
-              className="classory-card-interactive rounded-2xl border border-dashed border-[var(--teal-500)] bg-white p-6 flex flex-col justify-between gap-4"
+              className="classory-card-interactive rounded-2xl border border-dashed border-[var(--teal-500)] bg-[var(--surface-card)] p-6 flex flex-col justify-between gap-4"
             >
               <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                     {mod.eta}
                   </div>
                   <h2 className="mt-1 text-base font-bold text-[var(--ink)]">{mod.title}</h2>

@@ -1,77 +1,184 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Award,
   BarChart3,
-  BookOpenCheck,
+  Bell,
   Bot,
   Building2,
-  CalendarClock,
-  ChevronDown,
-  ChevronRight,
+  Calendar,
   ClipboardCheck,
   Code2,
-  Database,
-  Eye,
-  FolderKanban,
+  Compass,
+  FileCheck2,
+  FolderOpen,
   GraduationCap,
   HardDrive,
+  Headset,
+  HelpCircle,
+  Layers,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   MailCheck,
+  Menu,
+  Moon,
+  Network,
+  Package,
   Palette,
+  Route as RouteIcon,
+  Shield,
   ShieldOff,
+  Sparkles,
+  Sun,
+  User as UserIcon,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { BrandMark } from './BrandMark';
+import { useTheme } from '../context/ThemeContext';
+import type { AppNotificationItem } from '../shared/types';
+import { BrandMark, ClassoryLogo, ManagingWorkspacePill } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
+import { WorkspaceTrialBanner } from './WorkspaceTrialBanner';
+
+interface NavItemConfig {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  end?: boolean;
+  show: boolean;
+  badge?: string;
+  badgeStyle?: string;
+}
 
 export const AppShell: React.FC = () => {
-  const { user, tenant, logout, logoutAll, resendVerification, verifyEmail } = useAuth();
+  const { user, tenant, apiFetch, logout, logoutAll, resendVerification, verifyEmail } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [verifyToken, setVerifyToken] = useState('');
   const [verifyFeedback, setVerifyFeedback] = useState('');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<'all' | 'unread'>('all');
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>([]);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
+
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const notifMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isStaff = user?.role === 'principal' || user?.role === 'correspondent' || user?.role === 'teacher';
   const isAdmin = user?.role === 'principal' || user?.role === 'correspondent';
-  const [spaceOpen, setSpaceOpen] = useState(Boolean(isStaff));
+  const nonParent = user?.role !== 'parent';
 
-  useEffect(() => {
-    setSpaceOpen(Boolean(isStaff));
-  }, [isStaff]);
+  /**
+   * Reference navigation structure directly from Classory screen recording (step_781_media_0.jpg):
+   * 1. Dashboard
+   * 2. Support
+   * 3. Organization
+   * 4. Brand Studio
+   * 5. Question Bank
+   * 6. Drive
+   * 7. Courses
+   * 8. Exam Manager
+   * 9. Skill Test
+   * 10. CodeLoop (with cyan UPGRADE badge)
+   * 11. Classroom
+   * 12. Clay AI
+   * 13. Learning Path
+   * 14. Analytics
+   * 15. Planners
+   */
+  const navItems: NavItemConfig[] = useMemo(() => {
+    return [
+      { to: '/app', label: 'Dashboard', icon: Compass, end: true, show: true },
+      { to: '#support', label: 'Support', icon: Headset, show: true },
+      { to: '/app/directory', label: 'Organization', icon: Network, show: Boolean(isStaff) },
+      { to: '/app/branding', label: 'Brand Studio', icon: Palette, show: Boolean(isAdmin) },
+      { to: '/app/question-bank', label: 'Question Bank', icon: Layers, show: Boolean(isStaff) },
+      { to: '/app/drive', label: 'Drive', icon: FolderOpen, show: nonParent },
+      { to: '/app/courses', label: 'Courses', icon: Award, show: nonParent },
+      { to: '/app/exams', label: isStaff ? 'Exam Manager' : 'Exams', icon: FileCheck2, show: nonParent },
+      { to: '/app/skill-test', label: 'Skill Test', icon: ClipboardCheck, show: nonParent },
+      {
+        to: '/app/codeloop',
+        label: 'CodeLoop',
+        icon: Code2,
+        show: nonParent,
+        badge: 'UPGRADE',
+        badgeStyle: 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+      },
+      { to: '/app/classrooms', label: 'Classroom', icon: GraduationCap, show: true },
+      { to: '/app/clay', label: 'Clay AI', icon: Bot, show: nonParent },
+      { to: '/app/learning-paths', label: 'Learning Path', icon: RouteIcon, show: nonParent },
+      { to: '/app/analytics', label: 'Analytics', icon: BarChart3, show: Boolean(isStaff) },
+      { to: '/app/planners', label: 'Planners', icon: Calendar, show: nonParent },
+    ].filter((item) => item.show);
+  }, [user?.role, isStaff, isAdmin, nonParent]);
+
+  const isItemActive = (item: NavItemConfig): boolean => {
+    if (item.to === '#support') return false;
+    if (item.end) {
+      return location.pathname === item.to;
+    }
+    return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [location.pathname]);
+    setProfileOpen(false);
+    setNotifOpen(false);
+    setMobileDrawerOpen(false);
+  }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    apiFetch<{ notifications: AppNotificationItem[] }>('/api/notifications')
+      .then((res) => setNotifications(res.notifications ?? []))
+      .catch(() => {});
+  }, [user?.id, location.pathname, apiFetch]);
+
+  useEffect(() => {
+    const handlePointerDown = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileOpen(false);
+        setNotifOpen(false);
+        setMobileDrawerOpen(false);
+        setSupportModalOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   if (!user || !tenant) return null;
 
-  // Wireframe 4-pillar primary navigation: Dash, Classrooms, Clay AI, Exams
-  const primaryNav = [
-    { to: '/app', label: 'Dash', icon: LayoutDashboard, end: true, show: true },
-    { to: '/app/classrooms', label: 'Classrooms', icon: BookOpenCheck, end: false, show: true },
-    { to: '/app/clay', label: 'Clay AI', icon: Bot, end: false, show: user.role !== 'parent' },
-    { to: '/app/exams', label: 'Exams', icon: ClipboardCheck, end: false, show: user.role !== 'parent' },
-  ].filter((item) => item.show);
+  const userInitials = user.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'CL';
 
-  // Secondary academic & school administration tools grouped inside "Space"
-  const spaceNav = [
-    { to: '/app/directory', label: 'Staff & Students', icon: Users, show: isStaff },
-    { to: '/app/courses', label: 'Courses', icon: GraduationCap, show: user.role !== 'parent' },
-    { to: '/app/drive', label: 'Drive', icon: HardDrive, show: user.role !== 'parent' },
-    { to: '/app/codeloop', label: 'CodeLoop Lab', icon: Code2, show: user.role !== 'parent' },
-    { to: '/app/question-bank', label: 'Question bank', icon: Database, show: isStaff },
-    { to: '/app/proctoring', label: 'Proctoring', icon: Eye, show: isStaff },
-    { to: '/app/analytics', label: 'Analytics', icon: BarChart3, show: isStaff },
-    { to: '/app/group', label: 'Group & branches', icon: Building2, show: isAdmin },
-    { to: '/app/branding', label: 'Branding & AI', icon: Palette, show: isAdmin },
-    { to: '/app/coming-next', label: 'Coming next', icon: CalendarClock, show: true },
-  ].filter((item) => item.show);
-
-  const mobileTabs = primaryNav.slice(0, 4);
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
 
   const handleLogout = async () => {
     await logout();
@@ -112,215 +219,445 @@ export const AppShell: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--grey-50)] text-[var(--ink)] flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar */}
-      <aside className="no-print hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-[var(--grey-border)] bg-white z-30">
-        <div className="p-5 border-b border-[var(--grey-border)]">
+    <div className="min-h-screen bg-[#F8FAF9] dark:bg-[#0B1512] text-slate-800 dark:text-slate-100 flex flex-col md:flex-row font-sans">
+      {/* Desktop Left Sidebar: 240px wide, clean white canvas, authentic Classory branding */}
+      <aside className="no-print hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200/90 dark:border-emerald-950/60 bg-white dark:bg-[#0E1A16] z-30 select-none">
+        {/* Brand header */}
+        <div className="px-6 py-5 border-b border-slate-100 dark:border-emerald-950/40">
           <Link to="/app" className="block transition-transform duration-150 hover:translate-x-0.5">
-            <BrandMark tenant={tenant} role={user.role} />
+            <ClassoryLogo showTagline={true} />
           </Link>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3.5 flex flex-col justify-between gap-4" aria-label="Primary sidebar">
-          <div className="space-y-1.5">
-            {primaryNav.map((item) => {
-              const Icon = item.icon;
+        {/* Flat Primary Navigation List */}
+        <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1" aria-label="Classory navigation">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = isItemActive(item);
+
+            if (item.to === '#support') {
               return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    `classory-btn group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold border border-[var(--teal-500)]/25 shadow-xs'
-                        : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)] border border-transparent'
-                    }`
-                  }
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setSupportModalOpen(true)}
+                  className="w-full classory-btn group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
                 >
-                  <Icon className="h-4.5 w-4.5 shrink-0 transition-transform duration-150 group-hover:scale-110" />
-                  <span>{item.label}</span>
-                </NavLink>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="h-4.5 w-4.5 shrink-0 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-colors" />
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                </button>
               );
-            })}
-          </div>
+            }
 
-          {/* Collapsible Space drawer */}
-          <div className="border-t border-[var(--grey-border)] pt-3">
-            <button
-              type="button"
-              onClick={() => setSpaceOpen((v) => !v)}
-              aria-expanded={spaceOpen}
-              className="classory-btn flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2">
-                <FolderKanban className="h-3.5 w-3.5 text-[var(--teal-900)]" />
-                Space
-              </span>
-              {spaceOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            </button>
-
-            <AnimatePresence initial={false}>
-              {spaceOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="mt-1 space-y-0.5 pl-1"
-                >
-                  {spaceNav.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        className={({ isActive }) =>
-                          `classory-btn group flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
-                            isActive
-                              ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold'
-                              : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--ink)]'
-                          }`
-                        }
-                      >
-                        <Icon className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:scale-110" />
-                        <span>{item.label}</span>
-                      </NavLink>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => {
+                  const currentActive = item.end ? isActive : isItemActive(item);
+                  return `classory-btn group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
+                    currentActive
+                      ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white'
+                  }`;
+                }}
+              >
+                {({ isActive }) => {
+                  const currentActive = item.end ? isActive : isItemActive(item);
+                  return (
+                    <>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          className={`h-4.5 w-4.5 shrink-0 transition-colors ${
+                            currentActive
+                              ? 'text-[#1B6D63] dark:text-[#5EEAD4]'
+                              : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      {item.badge && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0 ${
+                            item.badgeStyle || 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </>
+                  );
+                }}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        <div className="border-t border-[var(--grey-border)] p-4 space-y-3">
+        {/* Sidebar Footer: PWA + Profile link */}
+        <div className="border-t border-slate-100 dark:border-emerald-950/40 p-4 space-y-2">
           {user.emailVerified === false && (
-            <div className="rounded-xl bg-[var(--peach-50)] px-3 py-2 text-[11px] space-y-1.5">
-              <div className="flex items-center justify-between gap-2 font-semibold text-[var(--red)]">
-                <span className="inline-flex items-center gap-1">
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-2.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+              <div className="flex items-center justify-between font-semibold">
+                <span className="flex items-center gap-1">
                   <MailCheck className="h-3.5 w-3.5" />
                   Email unverified
                 </span>
                 <button
                   type="button"
                   onClick={handleResendVerify}
-                  className="underline cursor-pointer"
+                  className="underline text-[11px] cursor-pointer"
                 >
                   Verify
                 </button>
               </div>
               {verifyOpen && (
-                <form onSubmit={handleVerifySubmit} className="flex gap-1">
+                <form onSubmit={handleVerifySubmit} className="flex gap-1 mt-1">
                   <input
                     type="text"
                     required
                     value={verifyToken}
                     onChange={(e) => setVerifyToken(e.target.value)}
                     placeholder="Token"
-                    className="min-w-0 flex-1 rounded-lg border border-[var(--grey-border)] bg-white px-2 py-1 text-[11px]"
+                    className="min-w-0 flex-1 rounded border border-amber-300 bg-white px-2 py-0.5 text-xs text-slate-800"
                   />
-                  <button type="submit" className="classory-btn rounded-lg bg-[var(--teal-900)] px-2 py-1 text-[10px] font-semibold text-white cursor-pointer">
+                  <button
+                    type="submit"
+                    className="rounded bg-amber-800 px-2 py-0.5 text-[11px] font-semibold text-white cursor-pointer"
+                  >
                     OK
                   </button>
                 </form>
               )}
-              {verifyFeedback && <div className="text-[10px] text-[var(--ink)] break-all">{verifyFeedback}</div>}
+              {verifyFeedback && <div className="text-[10px] break-all">{verifyFeedback}</div>}
             </div>
           )}
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold truncate">{user.name}</div>
-              <div className="text-[11px] text-[var(--grey-text)] capitalize truncate">
-                {user.role} · {user.classLabel}
-              </div>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleLogoutAll}
-                title="Sign out all devices"
-                aria-label="Sign out all devices"
-                className="classory-btn rounded-lg p-1.5 text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--red)] cursor-pointer"
-              >
-                <ShieldOff className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="classory-btn rounded-lg p-1.5 text-[var(--grey-text)] hover:bg-[var(--grey-50)] hover:text-[var(--red)] cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
 
           <PWAInstallButton />
         </div>
       </aside>
 
-      {/* Mobile Compact Top Header */}
-      <header className="no-print sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 border-b border-[var(--grey-border)] bg-white/95 px-4 backdrop-blur-md md:hidden">
-        <BrandMark tenant={tenant} role={user.role} compact />
+      {/* Mobile Top Header */}
+      <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 dark:border-emerald-950/60 bg-white/95 dark:bg-[#0E1A16]/95 px-4 backdrop-blur-md md:hidden">
+        <Link to="/app" className="min-w-0">
+          <ClassoryLogo compact showTagline={false} />
+        </Link>
+
         <div className="flex items-center gap-2 shrink-0">
-          <Link
-            to={isStaff ? '/app/directory' : '/app/courses'}
-            className="classory-btn rounded-lg border border-[var(--grey-border)] px-2.5 py-1 text-xs font-medium text-[var(--grey-text)] hover:text-[var(--ink)] whitespace-nowrap"
-          >
-            {isStaff ? 'Directory' : 'Courses'}
-          </Link>
           <button
             type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="classory-btn flex h-9 w-9 items-center justify-center rounded-lg text-[var(--grey-text)] hover:bg-[var(--grey-50)] cursor-pointer"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-emerald-900 text-slate-600 dark:text-slate-300 hover:text-slate-900 cursor-pointer"
           >
-            <LogOut className="h-4 w-4" />
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen((v) => !v)}
+            aria-label="Open workspace navigation"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-emerald-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            {mobileDrawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </header>
 
-      {/* Main Content Area with route enter transition */}
-      <main className="flex-1 md:pl-64 pb-20 md:pb-8">
-        <motion.div
-          key={location.pathname}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8"
-        >
-          <Outlet />
-        </motion.div>
-      </main>
+      {/* Mobile Drawer Menu */}
+      <AnimatePresence>
+        {mobileDrawerOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.16 }}
+            className="no-print fixed inset-x-0 top-14 bottom-0 z-40 overflow-y-auto bg-white dark:bg-[#0E1A16] px-4 py-4 md:hidden border-b border-slate-200 shadow-xl"
+          >
+            <div className="mb-4">
+              <ManagingWorkspacePill tenant={tenant} />
+            </div>
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = isItemActive(item);
+                return (
+                  <Link
+                    key={item.label}
+                    to={item.to === '#support' ? '#' : item.to}
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      if (item.to === '#support') setSupportModalOpen(true);
+                    }}
+                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                      active
+                        ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon className="h-4.5 w-4.5" />
+                      <span>{item.label}</span>
+                    </div>
+                    {item.badge && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav
-        aria-label="Mobile bottom navigation"
-        className="no-print fixed bottom-0 left-0 right-0 z-40 grid h-14 border-t border-[var(--grey-border)] bg-white/95 backdrop-blur-md md:hidden"
-        style={{ gridTemplateColumns: `repeat(${mobileTabs.length}, minmax(0, 1fr))` }}
-      >
-        {mobileTabs.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-                  isActive ? 'text-[var(--teal-900)] font-semibold' : 'text-[var(--grey-text)]'
-                }`
-              }
+            <div className="mt-6 pt-4 border-t border-slate-200 dark:border-emerald-950/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-semibold">{user.name}</div>
+                  <div className="text-xs text-slate-500 capitalize">
+                    {user.role} · {tenant.shortName}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="classory-btn text-xs font-semibold text-rose-600 px-3 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Workspace Column */}
+      <div className="flex-1 md:pl-60 flex flex-col min-w-0">
+        {/* Workspace Top Header Bar: matches step_781_media_0.jpg
+            Left: Hamburger button + Managing workspace pill
+            Right: Theme toggle + Package/Resources icon + Bell notification + Circular Avatar (OB/RS) */}
+        <header className="no-print hidden md:flex sticky top-0 z-20 h-16 items-center justify-between gap-4 border-b border-slate-200/80 dark:border-emerald-950/50 bg-[#F8FAF9]/95 dark:bg-[#0B1512]/95 px-8 backdrop-blur-md">
+          {/* Left: Menu Hamburger + Managing workspace pill */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              aria-label="Toggle sidebar"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
             >
-              <Icon className="h-4.5 w-4.5" />
-              <span className="truncate max-w-full px-1">{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <ManagingWorkspacePill tenant={tenant} />
+          </div>
+
+          {/* Right Action Icons: Theme toggle, Resource package, Bell, User Initials Avatar */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Theme Switcher */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              data-testid="theme-toggle"
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="h-4.5 w-4.5 text-amber-400" /> : <Moon className="h-4.5 w-4.5" />}
+            </button>
+
+            {/* Resources / Package Icon */}
+            <Link
+              to="/app/courses"
+              title="Course library & resources"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white dark:hover:bg-emerald-950/40 transition-colors"
+            >
+              <Package className="h-4.5 w-4.5" />
+            </Link>
+
+            {/* Notification Bell */}
+            <div className="relative" ref={notifMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setNotifOpen((v) => !v);
+                }}
+                aria-label="Notifications"
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+              >
+                <Bell className="h-4.5 w-4.5" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
+                )}
+              </button>
+
+              {/* Notification Popover */}
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-emerald-950 dark:bg-[#12211C] z-50 text-xs"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-emerald-950/60 font-semibold">
+                      <span>Notifications ({notifications.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => setNotifTab(notifTab === 'all' ? 'unread' : 'all')}
+                        className="text-[11px] text-[#1A6560] dark:text-emerald-400 cursor-pointer"
+                      >
+                        {notifTab === 'all' ? 'Show unread' : 'Show all'}
+                      </button>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-emerald-950/40 py-1">
+                      {notifications.length === 0 ? (
+                        <div className="p-4 text-center text-slate-400">No new notifications</div>
+                      ) : (
+                        notifications.map((n) => (
+                          <div key={n.id} className="py-2 px-1">
+                            <div className="font-semibold text-slate-800 dark:text-slate-100">{n.title}</div>
+                            <div className="text-slate-500 mt-0.5">{n.body}</div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Circular User Initials Avatar (matching OB / RS teal round badge) */}
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setProfileOpen((v) => !v);
+                }}
+                aria-label="User account menu"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1B6D63] text-white font-bold text-xs shadow-xs hover:opacity-90 transition-opacity cursor-pointer border-2 border-white dark:border-emerald-900"
+              >
+                {userInitials}
+              </button>
+
+              {/* Profile Dropdown */}
+              <AnimatePresence>
+                {profileOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-emerald-950 dark:bg-[#12211C] z-50 text-xs"
+                  >
+                    <div className="pb-2.5 border-b border-slate-100 dark:border-emerald-950/60">
+                      <div className="font-bold text-slate-900 dark:text-white truncate">{user.name}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+                      <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 capitalize">
+                        {user.role} · {tenant.shortName}
+                      </div>
+                    </div>
+
+                    <div className="py-2 space-y-1">
+                      <Link
+                        to="/app/profile"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/30"
+                      >
+                        <UserIcon className="h-4 w-4 text-slate-400" />
+                        <span>Profile &amp; Security</span>
+                      </Link>
+                      {isAdmin && (
+                        <Link
+                          to="/app/branding"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/30"
+                        >
+                          <Shield className="h-4 w-4 text-slate-400" />
+                          <span>Brand Studio &amp; Domain</span>
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-emerald-950/60 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={handleLogoutAll}
+                        className="text-[11px] text-slate-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Sign out all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex items-center gap-1 font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </header>
+
+        {/* Content Container */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+          {/* Top Workspace Trial / Subscription Banner */}
+          <WorkspaceTrialBanner tenant={tenant} />
+
+          {/* Child Page Route Content */}
+          <Outlet />
+        </main>
+      </div>
+
+      {/* Support Modal */}
+      <AnimatePresence>
+        {supportModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md rounded-3xl bg-white dark:bg-[#12211C] p-6 shadow-2xl border border-slate-200 dark:border-emerald-950"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-emerald-950/60">
+                <div className="flex items-center gap-2 font-bold text-base text-slate-900 dark:text-white">
+                  <Headset className="h-5 w-5 text-[#1A6560]" />
+                  <span>Classory School Support</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSupportModalOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="py-4 space-y-3 text-xs text-slate-600 dark:text-slate-300">
+                <p>
+                  Need assistance with curriculum configuration, teacher onboarding, online tests, or white-label custom domain setup?
+                </p>
+                <div className="rounded-2xl bg-slate-50 dark:bg-emerald-950/30 p-3 space-y-1.5 border border-slate-200/60 dark:border-emerald-900/40">
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">Direct Campus Helpdesk</div>
+                  <div>Email: support@classory.app</div>
+                  <div>School: {tenant.name} ({tenant.subdomain})</div>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSupportModalOpen(false)}
+                  className="classory-btn rounded-xl bg-[#1A6560] px-5 py-2 text-xs font-semibold text-white"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

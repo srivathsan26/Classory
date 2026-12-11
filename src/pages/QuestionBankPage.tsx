@@ -149,7 +149,7 @@ export const QuestionBankPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">School Question Bank</p>
+          <p className="eyebrow text-[var(--teal-ink)]">School Question Bank</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
             Reusable questions ({filtered.length} of {questions.length})
           </h1>
@@ -187,7 +187,7 @@ export const QuestionBankPage: React.FC = () => {
               aria-label="New question difficulty"
               value={difficulty}
               onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-              className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+              className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
             >
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
@@ -197,7 +197,7 @@ export const QuestionBankPage: React.FC = () => {
               aria-label="New question type"
               value={type}
               onChange={(e) => setType(e.target.value as QuestionType)}
-              className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+              className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
             >
               <option value="mcq">MCQ</option>
               <option value="multi_select">Multi-select</option>
@@ -271,7 +271,7 @@ export const QuestionBankPage: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by topic, chapter, or question…"
-              className="w-full rounded-xl border border-[var(--grey-border)] bg-white pl-10 pr-4 py-2 text-sm"
+              className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] pl-10 pr-4 py-2 text-sm"
             />
           </div>
 
@@ -279,7 +279,7 @@ export const QuestionBankPage: React.FC = () => {
             aria-label="Filter by chapter"
             value={chapterFilter}
             onChange={(e) => setChapterFilter(e.target.value)}
-            className="md:col-span-3 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+            className="md:col-span-3 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
           >
             {chapters.map((ch) => (
               <option key={ch} value={ch}>
@@ -292,7 +292,7 @@ export const QuestionBankPage: React.FC = () => {
             aria-label="Filter by difficulty"
             value={difficultyFilter}
             onChange={(e) => setDifficultyFilter(e.target.value as 'All' | DifficultyLevel)}
-            className="md:col-span-2 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+            className="md:col-span-2 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
           >
             <option value="All">All difficulty</option>
             <option value="easy">Easy</option>
@@ -304,7 +304,7 @@ export const QuestionBankPage: React.FC = () => {
             aria-label="Filter by question type"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as 'All' | QuestionType)}
-            className="md:col-span-2 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+            className="md:col-span-2 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
           >
             <option value="All">All types</option>
             <option value="mcq">MCQ</option>
@@ -340,7 +340,7 @@ export const QuestionBankPage: React.FC = () => {
             return (
               <form key={q.id} onSubmit={handleSaveEdit} className="classory-card p-5 space-y-3 border-[var(--teal-900)]">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--teal-900)]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                     Editing question
                   </span>
                   <button
@@ -375,7 +375,7 @@ export const QuestionBankPage: React.FC = () => {
                     aria-label="Edit difficulty"
                     value={editDraft.difficulty}
                     onChange={(e) => setEditDraft({ ...editDraft, difficulty: e.target.value as DifficultyLevel })}
-                    className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs font-medium"
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-medium"
                   >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
@@ -453,7 +453,7 @@ export const QuestionBankPage: React.FC = () => {
             <div key={q.id} className="classory-card p-5 flex items-start justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--grey-text)]">
-                  <span className="font-semibold text-[var(--teal-900)]">{q.subject}</span>
+                  <span className="font-semibold text-[var(--teal-ink)]">{q.subject}</span>
                   <span>·</span>
                   <span>{q.chapter}</span>
                   <span>·</span>
@@ -465,7 +465,7 @@ export const QuestionBankPage: React.FC = () => {
                 </div>
                 <div className="text-sm font-semibold text-[var(--ink)]">{q.prompt}</div>
                 <div className="text-xs text-[var(--grey-text)]">
-                  Answer: <strong className="text-[var(--teal-900)]">{q.correctAnswer}</strong>
+                  Answer: <strong className="text-[var(--teal-ink)]">{q.correctAnswer}</strong>
                 </div>
               </div>
 
@@ -474,7 +474,7 @@ export const QuestionBankPage: React.FC = () => {
                   type="button"
                   onClick={() => startEdit(q)}
                   aria-label={`Edit question ${q.prompt.slice(0, 24)}`}
-                  className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--teal-50)] hover:text-[var(--teal-900)] cursor-pointer"
+                  className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--teal-surface)] hover:text-[var(--teal-ink)] cursor-pointer"
                 >
                   <Pencil className="h-4 w-4" />
                 </button>

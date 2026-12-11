@@ -140,12 +140,12 @@ export const GroupLibraryPage: React.FC = () => {
     return (
       <div className="space-y-6">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">Trust Office &amp; Multi-Campus</p>
+          <p className="eyebrow text-[var(--teal-ink)]">Trust Office &amp; Multi-Campus</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Group Library &amp; Campuses</h1>
         </div>
         <div className="classory-card p-8 space-y-3">
           <div className="flex items-center gap-2 font-bold text-base">
-            <Shield className="h-5 w-5 text-[var(--teal-900)]" />
+            <Shield className="h-5 w-5 text-[var(--teal-ink)]" />
             <span>Single-campus isolation active</span>
           </div>
           <p className="text-sm text-[var(--grey-text)] max-w-xl">
@@ -163,7 +163,7 @@ export const GroupLibraryPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <p className="eyebrow text-[var(--teal-900)]">Trust Office · {data.groupName}</p>
+        <p className="eyebrow text-[var(--teal-ink)]">Trust Office · {data.groupName}</p>
         <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Multi-campus group library &amp; branch oversight</h1>
         <p className="mt-1 text-sm text-[var(--grey-text)]">
           Build once at the trust level, share across selected branches, compare performance side by side, and transfer students with complete academic history intact.
@@ -176,7 +176,7 @@ export const GroupLibraryPage: React.FC = () => {
         </div>
       )}
       {statusMsg && (
-        <div role="status" className="rounded-2xl bg-[var(--teal-50)] p-4 text-sm font-semibold text-[var(--teal-900)] flex items-center gap-2">
+        <div role="status" className="rounded-2xl bg-[var(--teal-surface)] p-4 text-sm font-semibold text-[var(--teal-ink)] flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -186,7 +186,7 @@ export const GroupLibraryPage: React.FC = () => {
       <div className="classory-card overflow-hidden">
         <div className="border-b border-[var(--grey-border)] px-6 py-4 flex items-center justify-between">
           <h2 className="text-base font-bold flex items-center gap-2">
-            <Building className="h-4 w-4 text-[var(--teal-900)]" />
+            <Building className="h-4 w-4 text-[var(--teal-ink)]" />
             <span>Branch comparison ({data.branches.length} campuses)</span>
           </h2>
           <span className="text-xs text-[var(--grey-text)]">Isolated per-campus databases · Trust-office rollup</span>
@@ -210,7 +210,7 @@ export const GroupLibraryPage: React.FC = () => {
                     <div className="font-bold text-[var(--ink)]">{b.branchName}</div>
                     <div className="text-xs text-[var(--grey-text)]">{b.subdomain}</div>
                   </td>
-                  <td className="px-4 py-3.5 text-right font-bold text-[var(--teal-900)] tabular-nums">
+                  <td className="px-4 py-3.5 text-right font-bold text-[var(--teal-ink)] tabular-nums">
                     {b.practisingPercent}%
                   </td>
                   <td className="px-4 py-3.5 text-right font-semibold tabular-nums">{b.avgScorePercent}%</td>
@@ -238,7 +238,7 @@ export const GroupLibraryPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-5 classory-card p-6 space-y-4">
           <div className="flex items-center gap-2 font-bold text-base">
-            <Plus className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+            <Plus className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
             <span>Build &amp; share to branches</span>
           </div>
 
@@ -250,7 +250,7 @@ export const GroupLibraryPage: React.FC = () => {
                   id="grp-kind"
                   value={kind}
                   onChange={(e) => setKind(e.target.value as 'course' | 'test' | 'question')}
-                  className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
                 >
                   <option value="course">Course pack</option>
                   <option value="test">Common test</option>
@@ -310,7 +310,7 @@ export const GroupLibraryPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTargetBranches(data.branches.map((b) => b.tenantId))}
-                  className="text-[var(--teal-900)] hover:underline cursor-pointer"
+                  className="text-[var(--teal-ink)] hover:underline cursor-pointer"
                 >
                   Select all
                 </button>
@@ -350,7 +350,7 @@ export const GroupLibraryPage: React.FC = () => {
         <div className="lg:col-span-7 classory-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold flex items-center gap-2">
-              <Layers className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+              <Layers className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
               <span>Shared group library ({data.libraryAssets.length})</span>
             </h2>
           </div>
@@ -362,7 +362,7 @@ export const GroupLibraryPage: React.FC = () => {
                 <div key={asset.id} className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-2">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <span className="text-[11px] font-bold uppercase text-[var(--teal-900)]">
+                      <span className="text-[11px] font-bold uppercase text-[var(--teal-ink)]">
                         {asset.kind} · {asset.subject} · {asset.classLabel}
                       </span>
                       <h3 className="text-sm font-bold text-[var(--ink)]">{asset.title}</h3>
@@ -371,7 +371,7 @@ export const GroupLibraryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleShareAll(asset.id)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--teal-900)] bg-white px-3 py-1.5 text-[11px] font-semibold text-[var(--teal-900)] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--teal-ink)] bg-[var(--surface-card)] px-3 py-1.5 text-[11px] font-semibold text-[var(--teal-ink)] cursor-pointer"
                       >
                         <Share2 className="h-3 w-3" />
                         Share to all 4 branches
@@ -394,7 +394,7 @@ export const GroupLibraryPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-5 classory-card p-6 space-y-4">
           <div className="flex items-center gap-2 font-bold text-base">
-            <ArrowRightLeft className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+            <ArrowRightLeft className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
             <span>Transfer student across branches</span>
           </div>
           <p className="text-xs text-[var(--grey-text)]">
@@ -414,7 +414,7 @@ export const GroupLibraryPage: React.FC = () => {
                   const alt = data.branches.find((b) => b.tenantId !== st?.tenantId);
                   if (alt) setToTenantId(alt.tenantId);
                 }}
-                className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
               >
                 {data.students.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -430,7 +430,7 @@ export const GroupLibraryPage: React.FC = () => {
                 id="tr-dest"
                 value={toTenantId}
                 onChange={(e) => setToTenantId(e.target.value)}
-                className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
               >
                 {data.branches
                   .filter((b) => b.tenantId !== selectedStudent?.tenantId)
@@ -445,7 +445,7 @@ export const GroupLibraryPage: React.FC = () => {
             <button
               type="submit"
               disabled={transferring || !selectedStudentId || !toTenantId}
-              className="w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              className="w-full rounded-xl bg-[var(--ink)] py-2.5 text-xs font-semibold text-[var(--surface-canvas)] hover:opacity-95 disabled:opacity-50 cursor-pointer"
             >
               {transferring ? 'Transferring history…' : 'Transfer student & preserve history'}
             </button>
@@ -470,7 +470,7 @@ export const GroupLibraryPage: React.FC = () => {
                       Approved by {tr.transferredBy} · {new Date(tr.transferredAt).toLocaleString()}
                     </div>
                   </div>
-                  <span className="rounded-lg bg-[var(--teal-50)] px-3 py-1 font-bold text-[var(--teal-900)]">
+                  <span className="rounded-lg bg-[var(--teal-surface)] px-3 py-1 font-bold text-[var(--teal-ink)]">
                     {tr.preservedRecordsCount} records preserved
                   </span>
                 </div>

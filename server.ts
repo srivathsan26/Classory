@@ -6,7 +6,7 @@ import cors from 'cors';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { and, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, pool } from './src/db/index.ts';
 import {
   classroomPosts,
@@ -21,10 +21,13 @@ import {
   examDrafts,
   gradingSubmissions,
   groupLibraryAssets,
+  learningPaths,
   lessons,
+  plannerItems,
   practiceCompletions,
   proctoringAttempts,
   questions,
+  skillTopics,
   studentAlerts,
   tenants,
   tests,
@@ -117,6 +120,7 @@ import {
 import {
   bootstrapAdminSchema,
   brandingUpdateSchema,
+  changePasswordSchema,
   classroomPostSchema,
   clayAskSchema,
   codeLoopProblemSchema,
@@ -129,6 +133,7 @@ import {
   driveFolderSchema,
   drivePatchSchema,
   driveUploadSchema,
+  enquiryStatusSchema,
   examCreateSchema,
   examDraftSchema,
   examSubmitSchema,
@@ -139,13 +144,19 @@ import {
   groupLibraryShareSchema,
   groupTransferSchema,
   leadSchema,
+  learningPathCreateSchema,
+  learningPathUpdateSchema,
   lessonCreateSchema,
   linkParentSchema,
   loginSchema,
   memberCsvImportSchema,
+  notificationsReadSchema,
+  plannerItemCreateSchema,
+  plannerItemPatchSchema,
   practiceSubmitSchema,
   proctoringAttemptSchema,
   proctoringReviewSchema,
+  profileSettingsUpdateSchema,
   publishTestSchema,
   questionCreateSchema,
   questionUpdateSchema,
@@ -153,6 +164,8 @@ import {
   resetPasswordSchema,
   reteachAlertSchema,
   signupSchema,
+  skillTopicCreateSchema,
+  skillTopicPatchSchema,
   testGenerateSchema,
   validateBody,
   verifyEmailSchema,
@@ -165,6 +178,7 @@ import {
   scorePracticeSet,
   validateDriveUpload,
 } from './src/shared/scoring.ts';
+import { computeCourseAnalytics, computeSecuritySentinelScore } from './src/shared/plannerUtils.ts';
 import {
   canActorAssignRole,
   defaultClassLabelForRole,
@@ -174,13 +188,16 @@ import {
   normalizeSchoolSubdomain,
 } from './src/shared/schoolRegistration.ts';
 import type {
+  AppNotificationItem,
   CodeLanguage,
   CourseChapter,
   CsvImportSummary,
   ExamSettings,
+  PlannerItem,
   ProctorEvent,
   ProctoringSnapshot,
   QuestionType,
+  UserProfilePreferences,
   UserRole,
 } from './src/shared/types.ts';
 
@@ -645,14 +662,30 @@ app.post('/api/leads', async (req: Request, res: Response) => {
   }
 
   try {
+    let resolvedTenantId = '';
+    const sessionResolved = await resolveSessionFromRequest(req);
+    if (sessionResolved) {
+      resolvedTenantId = sessionResolved.user.tenantId;
+    } else if (parsed.schoolSubdomain) {
+      const normSub = normalizeSchoolSubdomain(parsed.schoolSubdomain);
+      const tRows = await db
+        .select({ id: tenants.id })
+        .from(tenants)
+        .where(eq(tenants.subdomain, normSub))
+        .limit(1);
+      resolvedTenantId = tRows[0]?.id ?? '';
+    }
+
     await db.insert(demoLeads).values({
       id,
+      tenantId: resolvedTenantId,
       schoolName: parsed.schoolName,
       contactName: parsed.contactName,
       phone: parsed.phone,
       email: parsed.email.toLowerCase(),
       planInterest: parsed.planInterest,
       notes: parsed.notes,
+      status: 'new',
       notificationTarget: 'business@incrix.com',
       notificationStatus,
       createdAt: now,
@@ -2584,6 +2617,7 @@ app.post(
             : 0,
         antiCheatEnabled: incomingSettings?.antiCheatEnabled !== false,
         tabSwitchLimit: Math.max(1, Math.min(10, Number(incomingSettings?.tabSwitchLimit) || 3)),
+        instructions: String(incomingSettings?.instructions ?? ''),
         sections:
           Array.isArray(incomingSettings?.sections) && incomingSettings.sections.length > 0
             ? incomingSettings.sections
@@ -2876,6 +2910,7 @@ app.post(
         negativeMarkFraction: parsed.negativeMarkFraction,
         antiCheatEnabled: parsed.antiCheatEnabled,
         tabSwitchLimit: parsed.tabSwitchLimit,
+        instructions: parsed.instructions || '',
         sections:
           cleanedSections.length > 0
             ? cleanedSections
@@ -3178,23 +3213,44 @@ app.post(
 
     try {
       const user = req.authUser!;
-      const opts =
-        parsed.quizOptions && parsed.quizOptions.length >= 2
-          ? parsed.quizOptions
-          : ['Concept holds true', 'None of the above'];
-      const ch: CourseChapter = {
-        id: `ch_${crypto.randomUUID().slice(0, 6)}`,
-        title: parsed.chapterTitle,
-        kind: parsed.chapterKind,
-        durationLabel: parsed.chapterKind === 'video' ? '10 min protected video' : '6 min study notes',
-        summary: (parsed.description || parsed.chapterTitle).slice(0, 140),
-        content: parsed.chapterContent,
-        quizQuestion: {
-          prompt: parsed.quizPrompt || `Key takeaway check for ${parsed.chapterTitle}?`,
-          options: opts,
-          correctIndex: Math.max(0, Math.min(opts.length - 1, parsed.correctIndex ?? 0)),
-        },
+      const makeChapter = (input: {
+        title: string;
+        kind: 'video' | 'pdf' | 'notes';
+        content: string;
+        quizPrompt?: string;
+        quizOptions?: string[];
+        correctIndex?: number;
+      }): CourseChapter => {
+        const opts =
+          input.quizOptions && input.quizOptions.length >= 2
+            ? input.quizOptions
+            : ['Concept holds true', 'None of the above'];
+        return {
+          id: `ch_${crypto.randomUUID().slice(0, 6)}`,
+          title: input.title,
+          kind: input.kind,
+          durationLabel: input.kind === 'video' ? '10 min protected video' : '6 min study notes',
+          summary: (parsed.description || input.title).slice(0, 140),
+          content: input.content,
+          quizQuestion: {
+            prompt: input.quizPrompt || `Key takeaway check for ${input.title}?`,
+            options: opts,
+            correctIndex: Math.max(0, Math.min(opts.length - 1, input.correctIndex ?? 0)),
+          },
+        };
       };
+
+      const chapters: CourseChapter[] = [
+        makeChapter({
+          title: parsed.chapterTitle,
+          kind: parsed.chapterKind,
+          content: parsed.chapterContent,
+          quizPrompt: parsed.quizPrompt,
+          quizOptions: parsed.quizOptions,
+          correctIndex: parsed.correctIndex,
+        }),
+        ...(parsed.extraChapters ?? []).map((ex) => makeChapter(ex)),
+      ];
 
       const id = `course_${crypto.randomUUID().slice(0, 8)}`;
       await db.insert(courses).values({
@@ -3205,7 +3261,11 @@ app.post(
         classLabel: parsed.classLabel,
         category: parsed.category,
         description: parsed.description ?? 'School-curated module with protected chapter notes and quiz.',
-        chaptersJson: JSON.stringify([ch]),
+        chaptersJson: JSON.stringify(chapters),
+        visibility: parsed.visibility ?? 'school',
+        language: parsed.language || 'English',
+        instructorName: parsed.instructorName || user.name,
+        published: parsed.published !== false,
         createdBy: user.name,
         createdAt: new Date().toISOString(),
       });
@@ -3214,10 +3274,41 @@ app.post(
         getCoursesForTenantUser(user.tenantId, user.id),
         getLearningPathsForTenantUser(user.tenantId, user.id),
       ]);
-      res.status(201).json({ courses: tenantCourses, learningPaths: paths });
+      res.status(201).json({ id, courses: tenantCourses, learningPaths: paths });
     } catch (err) {
       reportError(err, req);
       res.status(500).json({ error: 'Failed to create course.' });
+    }
+  }
+);
+
+app.get(
+  '/api/courses/analytics',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const tenantId = req.authUser!.tenantId;
+      const [courseRows, progressRows] = await Promise.all([
+        db.select().from(courses).where(eq(courses.tenantId, tenantId)),
+        db.select().from(courseProgress).where(eq(courseProgress.tenantId, tenantId)),
+      ]);
+      const analytics = computeCourseAnalytics(
+        courseRows.map((c) => ({
+          category: c.category,
+          visibility: c.visibility,
+          published: c.published,
+          createdAt: c.createdAt,
+        })),
+        progressRows.map((p) => ({
+          userId: p.userId,
+          certificateIssuedAt: p.certificateIssuedAt ?? null,
+        }))
+      );
+      res.json(analytics);
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to compute course analytics.' });
     }
   }
 );
@@ -3335,6 +3426,129 @@ app.get('/api/learning-paths', requireAuth, async (req: AuthenticatedRequest, re
     res.status(500).json({ error: 'Failed to load learning paths.' });
   }
 });
+
+app.post(
+  '/api/learning-paths',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(learningPathCreateSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const validCourses = await db
+        .select({ id: courses.id })
+        .from(courses)
+        .where(eq(courses.tenantId, user.tenantId));
+      const validIds = new Set(validCourses.map((c) => c.id));
+      const cleanCourseIds = parsed.courseIds.filter((id) => validIds.has(id));
+
+      const id = `lp_${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+      await db.insert(learningPaths).values({
+        id,
+        tenantId: user.tenantId,
+        title: parsed.title,
+        description: parsed.description,
+        credentialTitle: parsed.credentialTitle,
+        courseIdsJson: JSON.stringify(cleanCourseIds),
+        skillsJson: JSON.stringify(parsed.skills),
+        studyDurationDays: parsed.studyDurationDays,
+        pageDesign: parsed.pageDesign,
+        colorPreset: parsed.colorPreset,
+        published: parsed.published,
+        createdAt: now,
+      });
+
+      const paths = await getLearningPathsForTenantUser(user.tenantId, user.id);
+      res.status(201).json({ id, learningPaths: paths });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to create learning path.' });
+    }
+  }
+);
+
+app.put(
+  '/api/learning-paths/:id',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(learningPathUpdateSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const pathId = String(req.params.id);
+      const existingRows = await db
+        .select()
+        .from(learningPaths)
+        .where(and(eq(learningPaths.id, pathId), eq(learningPaths.tenantId, user.tenantId)));
+      const existing = existingRows[0];
+      if (!existing) {
+        res.status(404).json({ error: 'Learning path not found.' });
+        return;
+      }
+
+      let nextCourseIdsJson = existing.courseIdsJson;
+      if (parsed.courseIds) {
+        const validCourses = await db
+          .select({ id: courses.id })
+          .from(courses)
+          .where(eq(courses.tenantId, user.tenantId));
+        const validIds = new Set(validCourses.map((c) => c.id));
+        nextCourseIdsJson = JSON.stringify(parsed.courseIds.filter((id) => validIds.has(id)));
+      }
+
+      await db
+        .update(learningPaths)
+        .set({
+          title: parsed.title ?? existing.title,
+          description: parsed.description ?? existing.description,
+          credentialTitle: parsed.credentialTitle ?? existing.credentialTitle,
+          courseIdsJson: nextCourseIdsJson,
+          skillsJson: parsed.skills ? JSON.stringify(parsed.skills) : existing.skillsJson,
+          studyDurationDays: parsed.studyDurationDays ?? existing.studyDurationDays,
+          pageDesign: parsed.pageDesign ?? existing.pageDesign,
+          colorPreset: parsed.colorPreset ?? existing.colorPreset,
+          published: typeof parsed.published === 'boolean' ? parsed.published : existing.published,
+        })
+        .where(and(eq(learningPaths.id, pathId), eq(learningPaths.tenantId, user.tenantId)));
+
+      const paths = await getLearningPathsForTenantUser(user.tenantId, user.id);
+      res.json({ learningPaths: paths });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to update learning path.' });
+    }
+  }
+);
+
+app.delete(
+  '/api/learning-paths/:id',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const pathId = String(req.params.id);
+      const deleted = await db
+        .delete(learningPaths)
+        .where(and(eq(learningPaths.id, pathId), eq(learningPaths.tenantId, user.tenantId)))
+        .returning({ id: learningPaths.id });
+      if (deleted.length === 0) {
+        res.status(404).json({ error: 'Learning path not found.' });
+        return;
+      }
+      const paths = await getLearningPathsForTenantUser(user.tenantId, user.id);
+      res.json({ ok: true, learningPaths: paths });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to delete learning path.' });
+    }
+  }
+);
 
 // Phase 2: Deep Analytics & Early-Warning Alerts
 app.get(
@@ -4119,6 +4333,730 @@ app.get('/api/proctoring/snapshot/:attemptId/:fileName', async (req: Request, re
   }
 });
 
+// Phase 2: Planners (Merged personal/school events & tasks + scheduled exams & assignments)
+app.get('/api/planners', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const [customRows, tenantTests, assignmentPosts] = await Promise.all([
+      db
+        .select()
+        .from(plannerItems)
+        .where(
+          and(
+            eq(plannerItems.tenantId, user.tenantId),
+            or(eq(plannerItems.userId, user.id), eq(plannerItems.sharedWithSchool, true))
+          )
+        )
+        .orderBy(asc(plannerItems.scheduledDate), asc(plannerItems.startTime)),
+      db.select().from(tests).where(eq(tests.tenantId, user.tenantId)),
+      db
+        .select()
+        .from(classroomPosts)
+        .where(and(eq(classroomPosts.tenantId, user.tenantId), eq(classroomPosts.kind, 'assignment'))),
+    ]);
+
+    const items: PlannerItem[] = customRows.map((row) => ({
+      id: row.id,
+      tenantId: row.tenantId,
+      userId: row.userId,
+      kind: row.kind === 'task' ? 'task' : 'event',
+      title: row.title,
+      description: row.description,
+      scheduledDate: row.scheduledDate,
+      startTime: row.startTime,
+      endTime: row.endTime,
+      sharedWithSchool: Boolean(row.sharedWithSchool),
+      completed: Boolean(row.completed),
+      createdAt: row.createdAt,
+    }));
+
+    for (const t of tenantTests) {
+      let startAt = '';
+      try {
+        const s = JSON.parse(t.settingsJson || '{}') as { startAt?: string };
+        if (s.startAt && /^\d{4}-\d{2}-\d{2}/.test(s.startAt)) {
+          startAt = s.startAt.slice(0, 10);
+        }
+      } catch {
+        // ignore
+      }
+      const dateStr = startAt || (t.createdAt ? t.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10));
+      items.push({
+        id: `exam_${t.id}`,
+        tenantId: t.tenantId,
+        userId: 'school',
+        kind: 'exam',
+        title: `${t.title} (${t.classLabel})`,
+        description: `${t.subject} · ${t.durationMinutes} min`,
+        scheduledDate: dateStr,
+        startTime: '10:00',
+        endTime: '11:00',
+        sharedWithSchool: true,
+        completed: false,
+        sourceRefId: t.id,
+        createdAt: t.createdAt,
+      });
+    }
+
+    for (const p of assignmentPosts) {
+      items.push({
+        id: `asg_${p.id}`,
+        tenantId: p.tenantId,
+        userId: 'school',
+        kind: 'assignment',
+        title: p.title,
+        description: `${p.subject} · ${p.classLabel}`,
+        scheduledDate: p.createdAt.slice(0, 10),
+        startTime: '16:00',
+        endTime: '17:00',
+        sharedWithSchool: true,
+        completed: false,
+        sourceRefId: p.id,
+        createdAt: p.createdAt,
+      });
+    }
+
+    items.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.startTime.localeCompare(b.startTime));
+    res.json({ items });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load planner items.' });
+  }
+});
+
+app.post('/api/planners', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(plannerItemCreateSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const user = req.authUser!;
+    const canShare = ['teacher', 'principal', 'correspondent'].includes(user.role);
+    const id = `pln_${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+    const record = {
+      id,
+      tenantId: user.tenantId,
+      userId: user.id,
+      kind: parsed.kind,
+      title: parsed.title,
+      description: parsed.description,
+      scheduledDate: parsed.scheduledDate,
+      startTime: parsed.startTime,
+      endTime: parsed.endTime,
+      sharedWithSchool: canShare ? Boolean(parsed.sharedWithSchool) : false,
+      completed: false,
+      createdAt: now,
+    };
+    await db.insert(plannerItems).values(record);
+    res.status(201).json({ item: record });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to create planner item.' });
+  }
+});
+
+app.patch('/api/planners/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(plannerItemPatchSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const user = req.authUser!;
+    const itemId = String(req.params.id);
+    const rows = await db
+      .select()
+      .from(plannerItems)
+      .where(and(eq(plannerItems.id, itemId), eq(plannerItems.tenantId, user.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Planner item not found.' });
+      return;
+    }
+    const isAdmin = ['principal', 'correspondent'].includes(user.role);
+    if (existing.userId !== user.id && !(isAdmin && existing.sharedWithSchool)) {
+      res.status(403).json({ error: 'You can only update your own planner entries.' });
+      return;
+    }
+
+    const canShare = ['teacher', 'principal', 'correspondent'].includes(user.role);
+    const updated = await db
+      .update(plannerItems)
+      .set({
+        title: parsed.title ?? existing.title,
+        description: parsed.description ?? existing.description,
+        scheduledDate: parsed.scheduledDate ?? existing.scheduledDate,
+        startTime: parsed.startTime ?? existing.startTime,
+        endTime: parsed.endTime ?? existing.endTime,
+        completed: typeof parsed.completed === 'boolean' ? parsed.completed : existing.completed,
+        sharedWithSchool:
+          typeof parsed.sharedWithSchool === 'boolean' && canShare
+            ? parsed.sharedWithSchool
+            : existing.sharedWithSchool,
+      })
+      .where(and(eq(plannerItems.id, itemId), eq(plannerItems.tenantId, user.tenantId)))
+      .returning();
+    res.json({ item: updated[0] });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to update planner item.' });
+  }
+});
+
+app.delete('/api/planners/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const itemId = String(req.params.id);
+    const rows = await db
+      .select()
+      .from(plannerItems)
+      .where(and(eq(plannerItems.id, itemId), eq(plannerItems.tenantId, user.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Planner item not found.' });
+      return;
+    }
+    const isAdmin = ['principal', 'correspondent'].includes(user.role);
+    if (existing.userId !== user.id && !(isAdmin && existing.sharedWithSchool)) {
+      res.status(403).json({ error: 'You can only delete your own planner entries.' });
+      return;
+    }
+    await db
+      .delete(plannerItems)
+      .where(and(eq(plannerItems.id, itemId), eq(plannerItems.tenantId, user.tenantId)));
+    res.json({ ok: true });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to delete planner item.' });
+  }
+});
+
+// Phase 2: Skill Test Topic Libraries
+app.get('/api/skill-topics', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const tenantId = req.authUser!.tenantId;
+    const rows = await db
+      .select()
+      .from(skillTopics)
+      .where(eq(skillTopics.tenantId, tenantId))
+      .orderBy(desc(skillTopics.createdAt));
+    res.json({ topics: rows });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load skill topics.' });
+  }
+});
+
+app.post(
+  '/api/skill-topics',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(skillTopicCreateSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const id = `sk_${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+      await db.insert(skillTopics).values({
+        id,
+        tenantId: user.tenantId,
+        title: parsed.title,
+        subject: parsed.subject,
+        classLabel: parsed.classLabel,
+        lessonsCount: parsed.lessonsCount,
+        active: parsed.active,
+        dailyChallengeDate: parsed.dailyChallengeDate || '',
+        createdBy: user.name,
+        createdAt: now,
+      });
+      const topics = await db
+        .select()
+        .from(skillTopics)
+        .where(eq(skillTopics.tenantId, user.tenantId))
+        .orderBy(desc(skillTopics.createdAt));
+      res.status(201).json({ id, topics });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to create skill topic.' });
+    }
+  }
+);
+
+app.patch(
+  '/api/skill-topics/:id',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(skillTopicPatchSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const topicId = String(req.params.id);
+      const existingRows = await db
+        .select()
+        .from(skillTopics)
+        .where(and(eq(skillTopics.id, topicId), eq(skillTopics.tenantId, user.tenantId)));
+      const existing = existingRows[0];
+      if (!existing) {
+        res.status(404).json({ error: 'Skill topic not found.' });
+        return;
+      }
+
+      await db
+        .update(skillTopics)
+        .set({
+          title: parsed.title ?? existing.title,
+          subject: parsed.subject ?? existing.subject,
+          classLabel: parsed.classLabel ?? existing.classLabel,
+          lessonsCount: parsed.lessonsCount ?? existing.lessonsCount,
+          active: typeof parsed.active === 'boolean' ? parsed.active : existing.active,
+          dailyChallengeDate:
+            typeof parsed.dailyChallengeDate === 'string' ? parsed.dailyChallengeDate : existing.dailyChallengeDate,
+        })
+        .where(and(eq(skillTopics.id, topicId), eq(skillTopics.tenantId, user.tenantId)));
+
+      const topics = await db
+        .select()
+        .from(skillTopics)
+        .where(eq(skillTopics.tenantId, user.tenantId))
+        .orderBy(desc(skillTopics.createdAt));
+      res.json({ topics });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to update skill topic.' });
+    }
+  }
+);
+
+app.delete(
+  '/api/skill-topics/:id',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const topicId = String(req.params.id);
+      const deleted = await db
+        .delete(skillTopics)
+        .where(and(eq(skillTopics.id, topicId), eq(skillTopics.tenantId, user.tenantId)))
+        .returning({ id: skillTopics.id });
+      if (deleted.length === 0) {
+        res.status(404).json({ error: 'Skill topic not found.' });
+        return;
+      }
+      const topics = await db
+        .select()
+        .from(skillTopics)
+        .where(eq(skillTopics.tenantId, user.tenantId))
+        .orderBy(desc(skillTopics.createdAt));
+      res.json({ ok: true, topics });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to delete skill topic.' });
+    }
+  }
+);
+
+// Phase 2: Profile & Settings Hub + Security Sentinel + Password Change
+function parseUserPreferences(raw: string | null | undefined): UserProfilePreferences {
+  const defaults: UserProfilePreferences = {
+    emailNotifications: true,
+    pushNotifications: false,
+    language: 'English',
+    showInDirectory: true,
+    shareProgressWithTeachers: true,
+    allowParentDigest: true,
+    readNotificationIds: [],
+  };
+  if (!raw) return defaults;
+  try {
+    const parsed = JSON.parse(raw) as Partial<UserProfilePreferences>;
+    return {
+      emailNotifications: parsed.emailNotifications !== false,
+      pushNotifications: Boolean(parsed.pushNotifications),
+      language: typeof parsed.language === 'string' && parsed.language ? parsed.language : 'English',
+      showInDirectory: parsed.showInDirectory !== false,
+      shareProgressWithTeachers: parsed.shareProgressWithTeachers !== false,
+      allowParentDigest: parsed.allowParentDigest !== false,
+      readNotificationIds: Array.isArray(parsed.readNotificationIds)
+        ? parsed.readNotificationIds.map(String).slice(-200)
+        : [],
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+app.get('/api/profile/settings', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const authUser = req.authUser!;
+    const [userRows, progressRows, tenantCourses, attempts] = await Promise.all([
+      db.select().from(users).where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId))),
+      db
+        .select()
+        .from(courseProgress)
+        .where(and(eq(courseProgress.tenantId, authUser.tenantId), eq(courseProgress.userId, authUser.id))),
+      db.select().from(courses).where(eq(courses.tenantId, authUser.tenantId)),
+      db
+        .select({ id: examAttempts.id })
+        .from(examAttempts)
+        .where(and(eq(examAttempts.tenantId, authUser.tenantId), eq(examAttempts.userId, authUser.id))),
+    ]);
+
+    const row = userRows[0];
+    if (!row) {
+      res.status(404).json({ error: 'User profile not found.' });
+      return;
+    }
+
+    const courseMap = new Map(tenantCourses.map((c) => [c.id, c]));
+    const certificates = progressRows
+      .filter((p) => Boolean(p.certificateIssuedAt))
+      .map((p) => {
+        const c = courseMap.get(p.courseId);
+        return {
+          courseId: p.courseId,
+          courseTitle: c?.title ?? 'Completed Course',
+          subject: c?.subject ?? 'Academic',
+          issuedAt: p.certificateIssuedAt!,
+        };
+      });
+
+    const security = computeSecuritySentinelScore({
+      emailVerified: Boolean(row.emailVerified),
+      phoneAdded: Boolean(row.phone && row.phone.trim().length >= 6),
+      strongPassword: Boolean(row.passwordHash),
+    });
+
+    res.json({
+      bio: row.bio ?? '',
+      location: row.location ?? '',
+      designation: row.designation ?? '',
+      department: row.department ?? '',
+      subjectsTaught: JSON.parse(row.subjectsTaughtJson || '[]') as string[],
+      preferences: parseUserPreferences(row.preferencesJson),
+      securityScore: security.score,
+      securityChecks: security.checks,
+      certificates,
+      stats: {
+        coursesCompleted: certificates.length,
+        examsTaken: attempts.length,
+        streakDays: Number(row.streakDays ?? 0),
+      },
+    });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load profile settings.' });
+  }
+});
+
+app.put('/api/profile/settings', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(profileSettingsUpdateSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const authUser = req.authUser!;
+    const rows = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'User profile not found.' });
+      return;
+    }
+
+    const currentPrefs = parseUserPreferences(existing.preferencesJson);
+    const nextPrefs: UserProfilePreferences = {
+      ...currentPrefs,
+      ...(parsed.preferences ?? {}),
+    };
+
+    const updatedRows = await db
+      .update(users)
+      .set({
+        name: parsed.name ?? existing.name,
+        phone: typeof parsed.phone === 'string' ? parsed.phone : existing.phone,
+        bio: typeof parsed.bio === 'string' ? parsed.bio : existing.bio,
+        location: typeof parsed.location === 'string' ? parsed.location : existing.location,
+        designation: typeof parsed.designation === 'string' ? parsed.designation : existing.designation,
+        department: typeof parsed.department === 'string' ? parsed.department : existing.department,
+        subjectsTaughtJson: parsed.subjectsTaught
+          ? JSON.stringify(parsed.subjectsTaught)
+          : existing.subjectsTaughtJson,
+        preferencesJson: JSON.stringify(nextPrefs),
+      })
+      .where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId)))
+      .returning();
+
+    const updated = updatedRows[0];
+    res.json({
+      user: mapUserRow(updated),
+      bio: updated.bio,
+      location: updated.location,
+      designation: updated.designation,
+      department: updated.department,
+      subjectsTaught: JSON.parse(updated.subjectsTaughtJson || '[]') as string[],
+      preferences: parseUserPreferences(updated.preferencesJson),
+    });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to update profile settings.' });
+  }
+});
+
+app.post('/api/profile/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(changePasswordSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const authUser = req.authUser!;
+    const rows = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    if (!verifyPassword(parsed.currentPassword, existing.passwordHash)) {
+      res.status(400).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+
+    const nextVersion = Number(existing.sessionVersion ?? 1) + 1;
+    const updatedRows = await db
+      .update(users)
+      .set({
+        passwordHash: hashPassword(parsed.newPassword),
+        sessionVersion: nextVersion,
+      })
+      .where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId)))
+      .returning();
+
+    const user = mapUserRow(updatedRows[0]);
+    const token = signSessionToken(user, nextVersion);
+    setSessionCookie(req, res, token);
+
+    await logAuditEvent({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'password_changed',
+      targetType: 'user',
+      targetId: user.id,
+      details: { invalidatedPreviousSessions: true },
+    });
+
+    res.json({ ok: true, user, token, message: 'Password updated and previous sessions rotated.' });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to update password.' });
+  }
+});
+
+// Phase 2: Brand Studio Enquiries Inbox (Tenant isolated)
+app.get(
+  '/api/admin/enquiries',
+  requireAuth,
+  requireRole('principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const tenantId = req.authUser!.tenantId;
+      const rows = await db
+        .select()
+        .from(demoLeads)
+        .where(eq(demoLeads.tenantId, tenantId))
+        .orderBy(desc(demoLeads.createdAt));
+      res.json({
+        enquiries: rows.map((r) => ({
+          id: r.id,
+          tenantId: r.tenantId,
+          schoolName: r.schoolName,
+          contactName: r.contactName,
+          phone: r.phone,
+          email: r.email,
+          planInterest: r.planInterest,
+          notes: r.notes,
+          status: r.status || 'new',
+          createdAt: r.createdAt,
+        })),
+      });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load school enquiries.' });
+    }
+  }
+);
+
+app.patch(
+  '/api/admin/enquiries/:id',
+  requireAuth,
+  requireRole('principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(enquiryStatusSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const enquiryId = String(req.params.id);
+      const updatedRows = await db
+        .update(demoLeads)
+        .set({ status: parsed.status })
+        .where(and(eq(demoLeads.id, enquiryId), eq(demoLeads.tenantId, user.tenantId)))
+        .returning();
+
+      if (updatedRows.length === 0) {
+        res.status(404).json({ error: 'Enquiry not found for your school.' });
+        return;
+      }
+
+      const rows = await db
+        .select()
+        .from(demoLeads)
+        .where(eq(demoLeads.tenantId, user.tenantId))
+        .orderBy(desc(demoLeads.createdAt));
+      const mapLead = (r: typeof demoLeads.$inferSelect) => ({
+        id: r.id,
+        tenantId: r.tenantId,
+        schoolName: r.schoolName,
+        contactName: r.contactName,
+        phone: r.phone,
+        email: r.email,
+        planInterest: r.planInterest,
+        notes: r.notes,
+        status: (r.status || 'new') as 'new' | 'contacted' | 'resolved',
+        createdAt: r.createdAt,
+      });
+      res.json({ enquiry: mapLead(updatedRows[0]), enquiries: rows.map(mapLead) });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to update enquiry status.' });
+    }
+  }
+);
+
+// Phase 2: Header Notifications & Read State
+app.get('/api/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const [userRows, posts, alerts, tenantTests, upcomingPlanner] = await Promise.all([
+      db
+        .select({ preferencesJson: users.preferencesJson })
+        .from(users)
+        .where(and(eq(users.id, user.id), eq(users.tenantId, user.tenantId))),
+      db
+        .select()
+        .from(classroomPosts)
+        .where(eq(classroomPosts.tenantId, user.tenantId))
+        .orderBy(desc(classroomPosts.createdAt))
+        .limit(10),
+      ['teacher', 'principal', 'correspondent'].includes(user.role)
+        ? db
+            .select()
+            .from(studentAlerts)
+            .where(eq(studentAlerts.tenantId, user.tenantId))
+            .orderBy(desc(studentAlerts.createdAt))
+            .limit(6)
+        : Promise.resolve([]),
+      db
+        .select()
+        .from(tests)
+        .where(and(eq(tests.tenantId, user.tenantId), eq(tests.published, true)))
+        .orderBy(desc(tests.createdAt))
+        .limit(5),
+      db
+        .select()
+        .from(plannerItems)
+        .where(
+          and(
+            eq(plannerItems.tenantId, user.tenantId),
+            or(eq(plannerItems.userId, user.id), eq(plannerItems.sharedWithSchool, true))
+          )
+        )
+        .orderBy(desc(plannerItems.createdAt))
+        .limit(5),
+    ]);
+
+    const prefs = parseUserPreferences(userRows[0]?.preferencesJson);
+    const readSet = new Set(prefs.readNotificationIds);
+
+    const items: AppNotificationItem[] = [
+      ...posts.map((p) => ({
+        id: `notif_post_${p.id}`,
+        kind: (p.kind === 'assignment' ? 'assignment' : 'announcement') as AppNotificationItem['kind'],
+        title: p.title,
+        body: `${p.subject} · ${p.authorName}: ${p.body.slice(0, 90)}`,
+        createdAt: p.createdAt,
+        read: readSet.has(`notif_post_${p.id}`),
+        href: '/app/classrooms',
+      })),
+      ...alerts.map((a) => ({
+        id: `notif_alert_${a.id}`,
+        kind: 'alert' as const,
+        title: `Early warning: ${a.studentName}`,
+        body: `${a.chapter} · ${a.message}`,
+        createdAt: a.createdAt,
+        read: readSet.has(`notif_alert_${a.id}`),
+        href: '/app/analytics',
+      })),
+      ...tenantTests.map((t) => ({
+        id: `notif_test_${t.id}`,
+        kind: 'exam' as const,
+        title: `Exam ready: ${t.title}`,
+        body: `${t.classLabel} · ${t.subject} (${t.durationMinutes} min)`,
+        createdAt: t.createdAt,
+        read: readSet.has(`notif_test_${t.id}`),
+        href: '/app/exams',
+      })),
+      ...upcomingPlanner.map((pl) => ({
+        id: `notif_pln_${pl.id}`,
+        kind: 'planner' as const,
+        title: pl.title,
+        body: `Scheduled ${pl.scheduledDate} at ${pl.startTime}`,
+        createdAt: pl.createdAt,
+        read: readSet.has(`notif_pln_${pl.id}`),
+        href: '/app/planners',
+      })),
+    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    res.json({ notifications: items.slice(0, 20) });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load notifications.' });
+  }
+});
+
+app.post('/api/notifications/read', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(notificationsReadSchema, req, res);
+  if (!parsed) return;
+
+  try {
+    const user = req.authUser!;
+    const rows = await db
+      .select({ preferencesJson: users.preferencesJson })
+      .from(users)
+      .where(and(eq(users.id, user.id), eq(users.tenantId, user.tenantId)));
+    const prefs = parseUserPreferences(rows[0]?.preferencesJson);
+    const merged = Array.from(new Set([...prefs.readNotificationIds, ...parsed.notificationIds])).slice(-200);
+    prefs.readNotificationIds = merged;
+
+    await db
+      .update(users)
+      .set({ preferencesJson: JSON.stringify(prefs) })
+      .where(and(eq(users.id, user.id), eq(users.tenantId, user.tenantId)));
+
+    res.json({ ok: true, readNotificationIds: merged });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to mark notifications as read.' });
+  }
+});
+
 // Global Express error handler (handles CORS rejections and unexpected errors safely)
 app.use((err: Error & { status?: number }, req: Request, res: Response, _next: NextFunction) => {
   const status = err.status || 500;
@@ -4137,7 +5075,7 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
   const distPath = path.resolve(process.cwd(), 'dist');
   const isProd =
-    (process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE)) &&
+    process.env.NODE_ENV === 'production' &&
     fs.existsSync(path.join(distPath, 'index.html'));
 
   if (!isProd) {

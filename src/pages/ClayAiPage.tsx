@@ -104,7 +104,7 @@ export const ClayAiPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">AI Study Companion</p>
+          <p className="eyebrow text-[var(--teal-ink)]">AI Study Companion</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Clay AI</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
             {lessons.length > 0 ? (
@@ -128,7 +128,7 @@ export const ClayAiPage: React.FC = () => {
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Clear chat
@@ -154,7 +154,7 @@ export const ClayAiPage: React.FC = () => {
             </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full min-h-[360px] flex-col items-center justify-center text-center max-w-lg mx-auto py-8">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
                 <Sparkles className="h-5 w-5" />
               </span>
               <h2 className="mt-5 text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
@@ -171,7 +171,7 @@ export const ClayAiPage: React.FC = () => {
                     type="button"
                     disabled={sending || !tenant?.aiEnabled}
                     onClick={() => void sendQuestion(prompt)}
-                    className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-900)] hover:bg-[var(--teal-50)]/60 cursor-pointer disabled:opacity-50 text-left"
+                    className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--teal-ink)] hover:bg-[var(--teal-surface)] cursor-pointer disabled:opacity-50 text-left"
                   >
                     {prompt}
                   </button>
@@ -191,7 +191,7 @@ export const ClayAiPage: React.FC = () => {
                   className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     m.role === 'student'
                       ? 'bg-[var(--teal-900)] text-white rounded-br-sm'
-                      : 'bg-[var(--teal-50)] text-[var(--ink)] rounded-bl-sm'
+                      : 'bg-[var(--teal-surface)] text-[var(--ink)] rounded-bl-sm'
                   }`}
                 >
                   {m.text}
@@ -215,8 +215,8 @@ export const ClayAiPage: React.FC = () => {
 
         {/* Attached lesson context indicator */}
         {selectedLesson && (
-          <div className="border-t border-[var(--grey-border)] bg-[var(--teal-50)]/60 px-5 py-2 flex items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--teal-900)]">
+          <div className="border-t border-[var(--grey-border)] bg-[var(--teal-surface)] px-5 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--teal-ink)]">
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
               Focusing on: {selectedLesson.subject} · {selectedLesson.chapter} ({selectedLesson.title})
             </span>
@@ -241,7 +241,7 @@ export const ClayAiPage: React.FC = () => {
               transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
               role="dialog"
               aria-label="Choose a teacher lesson as context"
-              className="absolute bottom-[74px] left-4 right-4 sm:right-auto sm:w-96 rounded-2xl border border-[var(--grey-border)] bg-white p-3 shadow-lg z-20 space-y-1.5 max-h-64 overflow-y-auto"
+              className="absolute bottom-[74px] left-4 right-4 sm:right-auto sm:w-96 rounded-2xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-3 shadow-lg z-20 space-y-1.5 max-h-64 overflow-y-auto"
             >
             <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-[var(--grey-text)]">
               <span>Attach chapter or note context</span>
@@ -269,9 +269,9 @@ export const ClayAiPage: React.FC = () => {
                       setSelectedLesson(isSelected ? null : lesson);
                       setContextMenuOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[var(--teal-50)] text-[var(--teal-900)] font-semibold'
+                        ? 'bg-[var(--teal-surface)] text-[var(--teal-ink)] font-semibold'
                         : 'hover:bg-[var(--grey-50)] text-[var(--ink)]'
                     }`}
                   >
@@ -281,7 +281,7 @@ export const ClayAiPage: React.FC = () => {
                         {lesson.subject} · {lesson.chapter}
                       </div>
                     </div>
-                    {isSelected && <Check className="h-4 w-4 shrink-0 text-[var(--teal-900)]" />}
+                    {isSelected && <Check className="h-4 w-4 shrink-0 text-[var(--teal-ink)]" />}
                   </button>
                 );
               })
@@ -296,9 +296,9 @@ export const ClayAiPage: React.FC = () => {
             e.preventDefault();
             void sendQuestion(input);
           }}
-          className="border-t border-[var(--grey-border)] bg-white px-4 py-3"
+          className="border-t border-[var(--grey-border)] bg-[var(--surface-card)] px-4 py-3"
         >
-          <div className="flex items-center gap-2 rounded-full border border-[var(--grey-border)] bg-[var(--grey-50)] px-2 py-1.5 focus-within:border-[var(--teal-900)] focus-within:bg-white transition-colors">
+          <div className="flex items-center gap-2 rounded-full border border-[var(--grey-border)] bg-[var(--surface-subtle)] px-2 py-1.5 focus-within:border-[var(--teal-ink)] focus-within:bg-[var(--surface-card)] transition-colors">
             <button
               type="button"
               disabled={!tenant?.aiEnabled}
@@ -308,7 +308,7 @@ export const ClayAiPage: React.FC = () => {
               className={`classory-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full cursor-pointer disabled:opacity-50 ${
                 selectedLesson || contextMenuOpen
                   ? 'bg-[var(--teal-900)] text-white'
-                  : 'bg-white border border-[var(--grey-border)] text-[var(--ink)] hover:bg-[var(--teal-50)]'
+                  : 'bg-[var(--surface-elevated)] border border-[var(--grey-border)] text-[var(--ink)] hover:bg-[var(--teal-surface)]'
               }`}
             >
               <Plus className="h-4 w-4" />

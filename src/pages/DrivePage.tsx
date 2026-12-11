@@ -197,14 +197,14 @@ export const DrivePage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">School Storage · Signed URLs</p>
+          <p className="eyebrow text-[var(--teal-ink)]">School Storage · Signed URLs</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Classory Drive</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
             Shared campus repository plus personal teacher workspace. Enforces per-tenant paths, 5 MB file limit, and safe MIME filtering.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[var(--grey-border)] px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)]">
-          <HardDrive className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+        <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-card)] border border-[var(--grey-border)] px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)]">
+          <HardDrive className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
           <span>{storageBackend || 'Per-tenant store'}</span>
         </span>
       </div>
@@ -215,11 +215,45 @@ export const DrivePage: React.FC = () => {
         </div>
       )}
       {statusMsg && (
-        <div role="status" className="rounded-2xl bg-[var(--teal-50)] p-4 text-sm font-semibold text-[var(--teal-900)] flex items-center gap-2">
+        <div role="status" className="rounded-2xl bg-[var(--teal-surface)] p-4 text-sm font-semibold text-[var(--teal-ink)] flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
       )}
+
+      {/* Storage Quota Meter */}
+      {(() => {
+        const quotaBytes = 100 * 1024 * 1024;
+        const schoolBytes = files
+          .filter((f) => f.scope === 'school')
+          .reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
+        const personalBytes = files
+          .filter((f) => f.scope === 'personal')
+          .reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
+        const totalUsedBytes = schoolBytes + personalBytes;
+        const usedPercent = Math.min(100, Math.round((totalUsedBytes / quotaBytes) * 100));
+        const formatMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        return (
+          <div className="classory-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="font-bold text-sm text-[var(--ink)]">Storage Quota Meter</div>
+              <div className="font-mono-tabular font-semibold text-[var(--teal-ink)]">
+                {formatMb(totalUsedBytes)} / 100.00 MB ({usedPercent}%)
+              </div>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-[var(--grey-50)] overflow-hidden">
+              <div
+                className="h-2.5 rounded-full bg-[var(--teal-500)] transition-all"
+                style={{ width: `${Math.max(usedPercent, totalUsedBytes > 0 ? 2 : 0)}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--grey-text)]">
+              <span>School Shared: {formatMb(schoolBytes)}</span>
+              <span>Personal Space: {formatMb(personalBytes)}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Scope Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -232,7 +266,7 @@ export const DrivePage: React.FC = () => {
           className={`min-h-[44px] rounded-xl px-5 py-2 text-xs font-bold cursor-pointer ${
             scope === 'school'
               ? 'bg-[var(--teal-900)] text-white'
-              : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
+              : 'bg-[var(--surface-card)] border border-[var(--grey-border)] text-[var(--grey-text)]'
           }`}
         >
           School shared storage
@@ -246,7 +280,7 @@ export const DrivePage: React.FC = () => {
           className={`min-h-[44px] rounded-xl px-5 py-2 text-xs font-bold cursor-pointer ${
             scope === 'personal'
               ? 'bg-[var(--teal-900)] text-white'
-              : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
+              : 'bg-[var(--surface-card)] border border-[var(--grey-border)] text-[var(--grey-text)]'
           }`}
         >
           My personal space
@@ -258,7 +292,7 @@ export const DrivePage: React.FC = () => {
         <div className="lg:col-span-4 space-y-5">
           <div className="classory-card p-5 space-y-3">
             <h2 className="text-sm font-bold flex items-center gap-2">
-              <Folder className="h-4 w-4 text-[var(--teal-900)]" />
+              <Folder className="h-4 w-4 text-[var(--teal-ink)]" />
               <span>Folders</span>
             </h2>
 
@@ -267,7 +301,7 @@ export const DrivePage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveFolderId('all')}
                 className={`w-full text-left rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
-                  activeFolderId === 'all' ? 'bg-[var(--teal-50)] text-[var(--teal-900)]' : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)]'
+                  activeFolderId === 'all' ? 'bg-[var(--teal-surface)] text-[var(--teal-ink)]' : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)]'
                 }`}
               >
                 All files ({files.filter((f) => f.scope === scope).length})
@@ -279,7 +313,7 @@ export const DrivePage: React.FC = () => {
                   onClick={() => setActiveFolderId(fld.id)}
                   className={`w-full text-left rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
                     activeFolderId === fld.id
-                      ? 'bg-[var(--teal-50)] text-[var(--teal-900)]'
+                      ? 'bg-[var(--teal-surface)] text-[var(--teal-ink)]'
                       : 'text-[var(--grey-text)] hover:bg-[var(--grey-50)]'
                   }`}
                 >
@@ -301,7 +335,7 @@ export const DrivePage: React.FC = () => {
                 <button
                   type="submit"
                   aria-label="Create folder"
-                  className="rounded-xl bg-[var(--ink)] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  className="rounded-xl bg-[var(--ink)] px-3 py-1.5 text-xs font-semibold text-[var(--surface-canvas)] cursor-pointer"
                 >
                   <FolderPlus className="h-4 w-4" />
                 </button>
@@ -312,7 +346,7 @@ export const DrivePage: React.FC = () => {
           {(scope === 'personal' || canModifySchool) && (
             <form onSubmit={handleUpload} className="classory-card p-5 space-y-3">
               <h2 className="text-sm font-bold flex items-center gap-2">
-                <Upload className="h-4 w-4 text-[var(--teal-900)]" />
+                <Upload className="h-4 w-4 text-[var(--teal-ink)]" />
                 <span>Upload to {scope === 'school' ? 'School Drive' : 'Personal Space'}</span>
               </h2>
 
@@ -394,13 +428,13 @@ export const DrivePage: React.FC = () => {
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             aria-label="Rename file"
-                            className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold"
+                            className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold"
                           />
                           <select
                             value={editFolder}
                             onChange={(e) => setEditFolder(e.target.value)}
                             aria-label="Move folder"
-                            className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs"
+                            className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs"
                           >
                             <option value="">Root (No folder)</option>
                             {scopedFolders.map((f) => (
@@ -415,7 +449,7 @@ export const DrivePage: React.FC = () => {
                             onChange={(e) => setEditShareClass(e.target.value)}
                             placeholder="Share to class…"
                             aria-label="Share to class"
-                            className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs"
+                            className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs"
                           />
                         </div>
                         <div className="flex gap-2">
@@ -429,7 +463,7 @@ export const DrivePage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
-                            className="rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
+                            className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-1.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -438,7 +472,7 @@ export const DrivePage: React.FC = () => {
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white border border-[var(--grey-border)] text-[var(--teal-900)]">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] border border-[var(--grey-border)] text-[var(--teal-ink)]">
                             <FileText className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
@@ -455,7 +489,7 @@ export const DrivePage: React.FC = () => {
                           <a
                             href={file.signedUrl}
                             download={file.fileName}
-                            className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--teal-900)] hover:bg-[var(--teal-50)]"
+                            className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:bg-[var(--teal-surface)]"
                           >
                             <Download className="h-3.5 w-3.5" />
                             Signed download
@@ -466,7 +500,7 @@ export const DrivePage: React.FC = () => {
                                 type="button"
                                 onClick={() => startEdit(file)}
                                 aria-label={`Edit ${file.fileName}`}
-                                className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
                                 <span>Rename / Share</span>
@@ -475,7 +509,7 @@ export const DrivePage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleDelete(file)}
                                 aria-label={`Delete ${file.fileName}`}
-                                className="rounded-xl border border-[var(--grey-border)] bg-white p-1.5 text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer"
+                                className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-1.5 text-[var(--grey-text)] hover:text-[var(--red)] cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>

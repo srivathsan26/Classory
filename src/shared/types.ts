@@ -98,6 +98,7 @@ export interface ExamSettings {
   negativeMarkFraction: number;
   antiCheatEnabled: boolean;
   tabSwitchLimit: number;
+  instructions?: string;
   sections: ExamSectionConfig[];
 }
 
@@ -159,7 +160,15 @@ export interface CourseItem {
   progressPercent: number;
   certificateIssuedAt: string | null;
   createdBy: string;
+  visibility?: 'school' | 'public' | 'draft';
+  language?: string;
+  instructorName?: string;
+  published?: boolean;
+  createdAt?: string;
 }
+
+export type LearningPathPageDesign = 'soft' | 'outlined' | 'solid' | 'minimal' | 'elevated';
+export type LearningPathColorPreset = 'teal' | 'emerald' | 'blue' | 'amber' | 'rose' | 'slate';
 
 export interface LearningPathItem {
   id: string;
@@ -171,6 +180,12 @@ export interface LearningPathItem {
   courses: Array<{ id: string; title: string; completed: boolean }>;
   progressPercent: number;
   earned: boolean;
+  skills?: string[];
+  studyDurationDays?: number;
+  pageDesign?: LearningPathPageDesign;
+  colorPreset?: LearningPathColorPreset;
+  published?: boolean;
+  createdAt?: string;
 }
 
 export interface StudentStandingOverview {
@@ -268,6 +283,21 @@ export interface PrincipalOverviewData {
     avgPercent: number;
     activeStudents: number;
   }>;
+  instituteCounts?: {
+    questions: number;
+    exams: number;
+    courses: number;
+    classrooms: number;
+    learningPaths: number;
+    skillTopics: number;
+  };
+  checklist?: {
+    logoAdded: boolean;
+    coursePublished: boolean;
+    learnerAdded: boolean;
+    customDomainSet: boolean;
+  };
+  recentAuditLogs?: AuditLogEntry[];
 }
 
 export interface ParentOverviewData {
@@ -520,4 +550,109 @@ export interface CsvImportSummary {
   errors: Array<{ row: number; message: string }>;
   createdStudents: Array<{ id: string; name: string; email: string; classLabel: string; verifyToken?: string }>;
 }
+
+export type PlannerItemKind = 'event' | 'task' | 'assignment' | 'exam';
+
+export interface PlannerItem {
+  id: string;
+  tenantId: string;
+  userId: string;
+  kind: PlannerItemKind;
+  title: string;
+  description: string;
+  scheduledDate: string;
+  startTime: string;
+  endTime: string;
+  sharedWithSchool: boolean;
+  completed: boolean;
+  sourceRefId?: string;
+  createdAt: string;
+}
+
+export interface SkillTopicItem {
+  id: string;
+  tenantId: string;
+  title: string;
+  subject: string;
+  classLabel: string;
+  lessonsCount: number;
+  active: boolean;
+  dailyChallengeDate: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface UserProfilePreferences {
+  emailNotifications: boolean;
+  pushNotifications: boolean;
+  language: string;
+  showInDirectory: boolean;
+  shareProgressWithTeachers: boolean;
+  allowParentDigest: boolean;
+  readNotificationIds: string[];
+}
+
+export interface ExtendedProfileSettings {
+  bio: string;
+  location: string;
+  designation: string;
+  department: string;
+  subjectsTaught: string[];
+  preferences: UserProfilePreferences;
+  securityScore: number;
+  securityChecks: {
+    emailVerified: boolean;
+    phoneAdded: boolean;
+    strongPassword: boolean;
+  };
+  certificates: Array<{
+    courseId: string;
+    courseTitle: string;
+    subject: string;
+    issuedAt: string;
+  }>;
+  stats: {
+    coursesCompleted: number;
+    examsTaken: number;
+    streakDays: number;
+  };
+}
+
+export interface CourseAnalyticsData {
+  totals: {
+    totalCourses: number;
+    publishedCourses: number;
+    totalEnrollments: number;
+    certificatesIssued: number;
+    skillProgrammes: number;
+  };
+  statusBreakdown: Array<{ label: string; count: number }>;
+  categoryBreakdown: Array<{ label: string; count: number }>;
+  visibilityBreakdown: Array<{ label: string; count: number }>;
+  monthlyTrend: Array<{ month: string; count: number }>;
+}
+
+export interface AdminEnquiryItem {
+  id: string;
+  tenantId: string;
+  schoolName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  planInterest: PlanTier;
+  notes: string;
+  status: 'new' | 'contacted' | 'resolved';
+  createdAt: string;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  kind: 'announcement' | 'assignment' | 'alert' | 'exam' | 'planner';
+  title: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+  href: string;
+}
+
 

@@ -45,8 +45,8 @@ export const AnalyticsPage: React.FC = () => {
   if (loading && !data) {
     return (
       <div className="space-y-4">
-        <div className="h-24 rounded-2xl bg-white border border-[var(--grey-border)]" />
-        <div className="h-56 rounded-2xl bg-white border border-[var(--grey-border)]" />
+        <div className="h-24 rounded-2xl bg-[var(--surface-card)] border border-[var(--grey-border)]" />
+        <div className="h-56 rounded-2xl bg-[var(--surface-card)] border border-[var(--grey-border)]" />
       </div>
     );
   }
@@ -54,7 +54,7 @@ export const AnalyticsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <p className="eyebrow text-[var(--teal-900)]">Analytics &amp; Early Warning</p>
+        <p className="eyebrow text-[var(--teal-ink)]">Analytics &amp; Early Warning</p>
         <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Chapter mastery, struggling students &amp; exam integrity</h1>
       </div>
 
@@ -63,11 +63,11 @@ export const AnalyticsPage: React.FC = () => {
         <div className="classory-card classory-card-interactive p-5 flex items-start justify-between gap-2">
           <div>
             <div className="text-xs font-medium text-[var(--grey-text)]">Overall mastery</div>
-            <div className="mt-1 text-3xl font-bold text-[var(--teal-900)] tabular-nums">
+            <div className="mt-1 text-3xl font-bold text-[var(--teal-ink)] tabular-nums">
               {data?.summary.overallMasteryPercent ?? 0}%
             </div>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <TrendingUp className="h-4.5 w-4.5" />
           </span>
         </div>
@@ -78,7 +78,7 @@ export const AnalyticsPage: React.FC = () => {
               {data?.summary.earlyWarningStudents ?? 0}
             </div>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-[var(--red)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--red)]">
             <AlertTriangle className="h-4.5 w-4.5" />
           </span>
         </div>
@@ -89,18 +89,18 @@ export const AnalyticsPage: React.FC = () => {
               {data?.summary.examsCompleted ?? 0}
             </div>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <ClipboardCheck className="h-4.5 w-4.5" />
           </span>
         </div>
         <div className="classory-card classory-card-interactive p-5 flex items-start justify-between gap-2">
           <div>
             <div className="text-xs font-medium text-[var(--grey-text)]">Avg exam integrity</div>
-            <div className="mt-1 text-3xl font-bold text-[var(--teal-500)] tabular-nums">
+            <div className="mt-1 text-3xl font-bold text-[var(--teal-ink)] tabular-nums">
               {data?.summary.avgIntegrityScore ?? 100}%
             </div>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <GraduationCap className="h-4.5 w-4.5" />
           </span>
         </div>
@@ -118,7 +118,7 @@ export const AnalyticsPage: React.FC = () => {
                     {item.classLabel} · {item.subject} · {item.chapter}{' '}
                     {item.flagged && <strong className="text-[var(--red)]">· reteach</strong>}
                   </span>
-                  <span className={`font-bold tabular-nums ${item.flagged ? 'text-[var(--red)]' : 'text-[var(--teal-900)]'}`}>
+                  <span className={`font-bold tabular-nums ${item.flagged ? 'text-[var(--red)]' : 'text-[var(--teal-ink)]'}`}>
                     {item.masteryPercent}%
                   </span>
                 </div>
@@ -167,7 +167,7 @@ export const AnalyticsPage: React.FC = () => {
                 </div>
 
                 {stu.alertSent ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-50)] px-3 py-2 text-xs font-bold text-[var(--teal-900)]">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-surface)] px-3 py-2 text-xs font-bold text-[var(--teal-ink)]">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Alert scheduled
                   </span>
@@ -191,7 +191,7 @@ export const AnalyticsPage: React.FC = () => {
       {/* Exam Integrity & Section Score Table */}
       <div className="classory-card p-6 space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+          <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
           <h2 className="text-base font-bold">Exam submissions &amp; integrity log</h2>
         </div>
 
@@ -211,11 +211,11 @@ export const AnalyticsPage: React.FC = () => {
                 <tr key={att.id}>
                   <td className="py-3 pr-4 font-semibold">{att.studentName}</td>
                   <td className="py-3 pr-4 text-[var(--grey-text)]">{att.testTitle}</td>
-                  <td className="py-3 pr-4 font-bold text-[var(--teal-900)] tabular-nums">
+                  <td className="py-3 pr-4 font-bold text-[var(--teal-ink)] tabular-nums">
                     {att.score}/{att.maxScore} ({att.percentage}%)
                   </td>
                   <td className="py-3 pr-4 tabular-nums">
-                    <span className={att.tabSwitches > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--teal-900)]'}>
+                    <span className={att.tabSwitches > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--teal-ink)]'}>
                       {att.tabSwitches === 0 ? '0 (Clean)' : `${att.tabSwitches} flagged`}
                     </span>
                   </td>

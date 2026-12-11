@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { GraduationCap } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AppShell } from './components/AppShell';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -16,19 +17,23 @@ import { DirectoryPage } from './pages/DirectoryPage';
 import { DrivePage } from './pages/DrivePage';
 import { ExamRunnerPage } from './pages/ExamRunnerPage';
 import { GroupLibraryPage } from './pages/GroupLibraryPage';
+import { LearningPathsPage } from './pages/LearningPathsPage';
 import { LoginPage } from './pages/LoginPage';
 import { ParentViewPage } from './pages/ParentViewPage';
+import { PlannersPage } from './pages/PlannersPage';
 import { PrincipalDashboard } from './pages/PrincipalDashboard';
 import { ProctoringPage } from './pages/ProctoringPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
+import { SkillTestPage } from './pages/SkillTestPage';
 import { StudentHomePage } from './pages/StudentHomePage';
 import { TeacherExamsPage } from './pages/TeacherExamsPage';
 import type { UserRole } from './shared/types';
 
 const CampusLoadingScreen: React.FC = () => (
-  <div className="min-h-screen flex items-center justify-center bg-[var(--grey-50)] px-4">
+  <div className="min-h-screen flex items-center justify-center bg-[var(--surface-canvas)] px-4">
     <div className="classory-card px-6 py-5 flex items-center gap-3.5 animate-classory-enter">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
         <GraduationCap className="h-5 w-5" />
       </div>
       <div>
@@ -89,8 +94,9 @@ const RootRedirect: React.FC = () => {
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <AuthProvider>
-        <BrowserRouter>
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
           <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
@@ -108,6 +114,10 @@ export default function App() {
               <Route path="classrooms/:subjectKey" element={<ClassroomsPage />} />
               <Route path="practice" element={<StudentHomePage startPracticeOpen />} />
               <Route path="courses" element={<CoursesPage />} />
+              <Route path="learning-paths" element={<LearningPathsPage />} />
+              <Route path="skill-test" element={<SkillTestPage />} />
+              <Route path="planners" element={<PlannersPage />} />
+              <Route path="profile" element={<ProfileSettingsPage />} />
               <Route path="drive" element={<DrivePage />} />
               <Route path="codeloop" element={<CodeLoopPage />} />
               <Route path="coming-next" element={<ComingNextPage />} />
@@ -165,8 +175,9 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
-        <OfflineIndicator />
-      </AuthProvider>
+          <OfflineIndicator />
+        </AuthProvider>
+      </ThemeProvider>
     </MotionConfig>
   );
 }

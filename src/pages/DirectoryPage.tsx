@@ -323,7 +323,7 @@ export const DirectoryPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">
+          <p className="eyebrow text-[var(--teal-ink)]">
             {tenant?.name} · {tenant?.subdomain}
           </p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">School Directory</h1>
@@ -336,9 +336,9 @@ export const DirectoryPage: React.FC = () => {
           {isAdmin && (
             <Link
               to="/app/branding"
-              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
+              className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
             >
-              <Palette className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+              <Palette className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
               Branding &amp; Privacy
             </Link>
           )}
@@ -356,20 +356,20 @@ export const DirectoryPage: React.FC = () => {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-50)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="rounded-2xl border border-[var(--teal-500)]/40 bg-[var(--teal-surface)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="flex items-start gap-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--teal-900)] shadow-xs">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--teal-ink)] shadow-xs">
               <School className="h-5 w-5" />
             </span>
             <div className="space-y-1">
-              <div className="text-sm font-bold text-[var(--teal-900)]">
+              <div className="text-sm font-bold text-[var(--teal-ink)]">
                 {tenant.name} is registered and ready
               </div>
               <p className="text-xs text-[var(--ink)]">
                 Add your teachers, staff, students, and parents below. Share your dedicated school sign-in link with your team:
               </p>
-              <div className="text-xs font-mono-tabular text-[var(--teal-900)] break-all">
+              <div className="text-xs font-mono-tabular text-[var(--teal-ink)] break-all">
                 {schoolPortalUrl}
               </div>
             </div>
@@ -377,7 +377,7 @@ export const DirectoryPage: React.FC = () => {
           <button
             type="button"
             onClick={copyPortalUrl}
-            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--teal-900)]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[var(--teal-900)] hover:bg-[var(--grey-50)] shrink-0 whitespace-nowrap cursor-pointer"
+            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--teal-500)]/30 bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--teal-ink)] hover:bg-[var(--grey-50)] shrink-0 whitespace-nowrap cursor-pointer"
           >
             <Copy className="h-3.5 w-3.5" />
             {copiedPortalUrl ? 'Copied link' : 'Copy school link'}
@@ -392,7 +392,7 @@ export const DirectoryPage: React.FC = () => {
             <div className="text-xs font-medium text-[var(--grey-text)]">Staff &amp; Leadership</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.staff}</div>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <Users className="h-5 w-5" />
           </span>
         </div>
@@ -401,7 +401,7 @@ export const DirectoryPage: React.FC = () => {
             <div className="text-xs font-medium text-[var(--grey-text)]">Enrolled Students</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.student}</div>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <GraduationCap className="h-5 w-5" />
           </span>
         </div>
@@ -410,14 +410,14 @@ export const DirectoryPage: React.FC = () => {
             <div className="text-xs font-medium text-[var(--grey-text)]">Linked Parents</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink)]">{counts.parent}</div>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <Link2 className="h-5 w-5" />
           </span>
         </div>
       </div>
 
       {statusMsg && (
-        <div role="status" className="rounded-xl bg-[var(--teal-50)] px-4 py-3 text-xs font-medium text-[var(--teal-900)] flex items-center gap-2">
+        <div role="status" className="rounded-xl bg-[var(--teal-surface)] px-4 py-3 text-xs font-medium text-[var(--teal-ink)] flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -445,7 +445,7 @@ export const DirectoryPage: React.FC = () => {
                 type="button"
                 onClick={() => setAddMode('staff')}
                 className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                  addMode === 'staff' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                  addMode === 'staff' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
                 }`}
               >
                 Add staff / teacher
@@ -455,7 +455,7 @@ export const DirectoryPage: React.FC = () => {
               type="button"
               onClick={() => setAddMode('student')}
               className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                addMode === 'student' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                addMode === 'student' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
               }`}
             >
               Add student
@@ -464,7 +464,7 @@ export const DirectoryPage: React.FC = () => {
               type="button"
               onClick={() => setAddMode('parent')}
               className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                addMode === 'parent' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                addMode === 'parent' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
               }`}
             >
               Add / link parent
@@ -474,7 +474,7 @@ export const DirectoryPage: React.FC = () => {
                 type="button"
                 onClick={() => setAddMode('csv')}
                 className={`classory-btn rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                  addMode === 'csv' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                  addMode === 'csv' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
                 }`}
               >
                 Bulk CSV import
@@ -546,7 +546,7 @@ export const DirectoryPage: React.FC = () => {
                   id="dir-staff-role"
                   value={staffRole}
                   onChange={(e) => setStaffRole(e.target.value as 'teacher' | 'principal' | 'correspondent')}
-                  className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-sm"
                 >
                   <option value="teacher">Teacher / Faculty</option>
                   <option value="principal">Principal / Co-Admin</option>
@@ -754,7 +754,7 @@ export const DirectoryPage: React.FC = () => {
                     id="dir-par-student"
                     value={parentStudentEmail}
                     onChange={(e) => setParentStudentEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-sm"
                   >
                     {studentMembers.map((s) => (
                       <option key={s.id} value={s.email}>
@@ -832,7 +832,7 @@ export const DirectoryPage: React.FC = () => {
                   aria-label="Default role for CSV rows"
                   value={csvDefaultRole}
                   onChange={(e) => setCsvDefaultRole(e.target.value as 'student' | 'teacher' | 'parent')}
-                  className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-medium"
+                  className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium"
                 >
                   <option value="student">Default: Students</option>
                   <option value="teacher">Default: Teachers / Staff</option>
@@ -862,7 +862,7 @@ export const DirectoryPage: React.FC = () => {
                     ].join('\n')
                   )
                 }
-                className="text-xs font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
               >
                 Insert sample student + teacher rows
               </button>
@@ -907,7 +907,7 @@ export const DirectoryPage: React.FC = () => {
                 className={`classory-btn rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer ${
                   roleFilter === tab.id
                     ? 'bg-[var(--teal-900)] text-white'
-                    : 'border border-[var(--grey-border)] bg-white text-[var(--grey-text)] hover:text-[var(--ink)]'
+                    : 'border border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--grey-text)] hover:text-[var(--ink)]'
                 }`}
               >
                 {tab.label}
@@ -923,7 +923,7 @@ export const DirectoryPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search name, email, class…"
-              className="w-full rounded-xl border border-[var(--grey-border)] bg-white pl-8 pr-3 py-1.5 text-xs focus:border-[var(--teal-900)] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] pl-8 pr-3 py-1.5 text-xs focus:border-[var(--teal-900)] focus:outline-none"
             />
           </div>
         </div>
@@ -959,13 +959,13 @@ export const DirectoryPage: React.FC = () => {
                       <div className="font-semibold text-[var(--ink)]">{member.name}</div>
                       <div className="text-xs text-[var(--grey-text)]">{member.email}</div>
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-semibold text-[var(--teal-900)]">
+                    <td className="px-5 py-3.5 text-xs font-semibold text-[var(--teal-ink)]">
                       {roleLabel(member.role)}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-[var(--grey-text)]">{member.classLabel || '—'}</td>
                     <td className="px-5 py-3.5 text-xs">
                       {member.emailVerified ? (
-                        <span className="font-medium text-[var(--teal-900)]">Verified</span>
+                        <span className="font-medium text-[var(--teal-ink)]">Verified</span>
                       ) : (
                         <span className="font-medium text-[var(--grey-text)]">Pending invite</span>
                       )}

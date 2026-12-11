@@ -58,7 +58,7 @@ export const ProctoringPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">Optional Exam Integrity Add-on · Privacy-First</p>
+          <p className="eyebrow text-[var(--teal-ink)]">Optional Exam Integrity Add-on · Privacy-First</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Proctored exams &amp; integrity timeline</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
             Strictly OFF by default. Captures periodic webcam frames and focus shifts only after explicit student consent—never biometric face recognition.
@@ -68,7 +68,7 @@ export const ProctoringPage: React.FC = () => {
         {isAdmin && (
           <Link
             to="/app/branding"
-            className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
+            className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0"
           >
             Configure proctoring flag
           </Link>
@@ -80,12 +80,12 @@ export const ProctoringPage: React.FC = () => {
         <div
           className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 text-xs ${
             data.proctoringEnabled
-              ? 'border-[var(--teal-500)]/30 bg-[var(--teal-50)] text-[var(--teal-900)]'
-              : 'border-[var(--grey-border)] bg-white text-[var(--ink)]'
+              ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)] text-[var(--teal-ink)]'
+              : 'border-[var(--grey-border)] bg-[var(--surface-card)] text-[var(--ink)]'
           }`}
         >
           <div className="flex items-start gap-2.5">
-            <Shield className="h-4.5 w-4.5 shrink-0 text-[var(--teal-900)] mt-0.5" />
+            <Shield className="h-4.5 w-4.5 shrink-0 text-[var(--teal-ink)] mt-0.5" />
             <div>
               <div className="font-bold">
                 Proctoring add-on is currently {data.proctoringEnabled ? 'ENABLED' : 'OFF (Default)'}
@@ -111,7 +111,7 @@ export const ProctoringPage: React.FC = () => {
           {/* Left Queue */}
           <div className="lg:col-span-5 classory-card p-5 space-y-3">
             <h2 className="text-sm font-bold flex items-center gap-2">
-              <Eye className="h-4 w-4 text-[var(--teal-900)]" />
+              <Eye className="h-4 w-4 text-[var(--teal-ink)]" />
               <span>Submitted attempts ({data?.attempts.length ?? 0})</span>
             </h2>
 
@@ -126,8 +126,8 @@ export const ProctoringPage: React.FC = () => {
                     onClick={() => setSelectedId(att.id)}
                     className={`w-full text-left rounded-2xl border p-3.5 text-xs cursor-pointer transition-colors ${
                       att.id === selectedId
-                        ? 'border-[var(--teal-900)] bg-[var(--teal-50)]'
-                        : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
+                        ? 'border-[var(--teal-ink)] bg-[var(--teal-surface)]'
+                        : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] hover:bg-[var(--grey-50)]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -135,7 +135,7 @@ export const ProctoringPage: React.FC = () => {
                       <span
                         className={`rounded-lg px-2 py-0.5 text-[10px] font-bold uppercase ${
                           att.reviewedStatus === 'cleared'
-                            ? 'bg-[var(--teal-50)] text-[var(--teal-900)]'
+                            ? 'bg-[var(--teal-surface)] text-[var(--teal-ink)]'
                             : att.reviewedStatus === 'flagged'
                             ? 'bg-[var(--red-50)] text-[var(--red)]'
                             : 'bg-[var(--peach-50)] text-[var(--red)]'
@@ -146,7 +146,7 @@ export const ProctoringPage: React.FC = () => {
                     </div>
                     <div className="mt-1 text-[var(--grey-text)]">{att.examTitle}</div>
                     <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                      <span className={att.flaggedMomentsCount > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--teal-900)]'}>
+                      <span className={att.flaggedMomentsCount > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--teal-ink)]'}>
                         {att.flaggedMomentsCount} flagged moment(s)
                       </span>
                       <span className="text-[var(--grey-text)]">{new Date(att.submittedAt).toLocaleDateString()}</span>
@@ -165,7 +165,7 @@ export const ProctoringPage: React.FC = () => {
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--grey-border)] pb-4">
                   <div>
-                    <div className="text-xs font-semibold text-[var(--teal-900)]">
+                    <div className="text-xs font-semibold text-[var(--teal-ink)]">
                       {selectedAttempt.examTitle} · Consent recorded: {selectedAttempt.consentGiven ? 'Yes' : 'No'}
                     </div>
                     <h2 className="mt-1 text-xl font-bold">{selectedAttempt.studentName}</h2>
@@ -197,7 +197,7 @@ export const ProctoringPage: React.FC = () => {
                 {/* Integrity Timeline */}
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-bold flex items-center gap-1.5">
-                    <Clock className="h-4 w-4 text-[var(--teal-900)]" />
+                    <Clock className="h-4 w-4 text-[var(--teal-ink)]" />
                     <span>Integrity timeline</span>
                   </h3>
                   <div className="space-y-2">
@@ -214,7 +214,7 @@ export const ProctoringPage: React.FC = () => {
                           {ev.flagged ? (
                             <AlertTriangle className="h-4 w-4 text-[var(--red)] shrink-0 mt-0.5" />
                           ) : (
-                            <CheckCircle2 className="h-4 w-4 text-[var(--teal-900)] shrink-0 mt-0.5" />
+                            <CheckCircle2 className="h-4 w-4 text-[var(--teal-ink)] shrink-0 mt-0.5" />
                           )}
                           <div>
                             <div className="font-bold uppercase text-[11px]">{ev.type.replace('_', ' ')}</div>
@@ -232,7 +232,7 @@ export const ProctoringPage: React.FC = () => {
                 {/* Snapshot Log */}
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-bold flex items-center gap-1.5">
-                    <Camera className="h-4 w-4 text-[var(--teal-900)]" />
+                    <Camera className="h-4 w-4 text-[var(--teal-ink)]" />
                     <span>Captured periodic snapshots ({selectedAttempt.snapshots.length})</span>
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -245,7 +245,7 @@ export const ProctoringPage: React.FC = () => {
                             className="h-32 w-full rounded-lg object-cover border border-[var(--grey-border)]"
                           />
                         ) : (
-                          <div className="h-20 rounded-lg bg-white border border-dashed border-[var(--grey-border)] flex items-center justify-center text-[11px] text-[var(--grey-text)]">
+                          <div className="h-20 rounded-lg bg-[var(--surface-card)] border border-dashed border-[var(--grey-border)] flex items-center justify-center text-[11px] text-[var(--grey-text)]">
                             Sample frame metadata (consent verified)
                           </div>
                         )}

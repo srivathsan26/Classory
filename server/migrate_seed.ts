@@ -9,8 +9,10 @@ import {
   courses,
   driveFiles,
   driveFolders,
+  learningPaths,
   lessons,
   questions,
+  skillTopics,
   tenants,
   tests,
   users,
@@ -340,15 +342,139 @@ export async function seedStarterWorkspaceForSchool(params: {
       createdAt: now,
     })
     .onConflictDoNothing();
+  await db
+    .insert(skillTopics)
+    .values([
+      {
+        id: `sk_phy_${suffix}`,
+        tenantId: params.tenantId,
+        title: 'Motion & Forces Drill',
+        subject: 'Physics',
+        classLabel: 'Class 11',
+        lessonsCount: 6,
+        active: true,
+        dailyChallengeDate: now.slice(0, 10),
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `sk_che_${suffix}`,
+        tenantId: params.tenantId,
+        title: 'Chemical Equations Mastery',
+        subject: 'Chemistry',
+        classLabel: 'Class 10',
+        lessonsCount: 5,
+        active: true,
+        dailyChallengeDate: '',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(learningPaths)
+    .values({
+      id: `lp_stem_${suffix}`,
+      tenantId: params.tenantId,
+      title: 'Applied STEM & Coding Readiness',
+      description: 'Combine core school coding, robotics, and web accessibility workshops into a unified term credential.',
+      credentialTitle: 'STEM Foundation Track',
+      courseIdsJson: JSON.stringify([`crs_rob_${suffix}`, `crs_ai_${suffix}`, `crs_web_${suffix}`]),
+      skillsJson: JSON.stringify(['Python', 'Embedded Sensors', 'Semantic HTML']),
+      studyDurationDays: 30,
+      pageDesign: 'soft',
+      colorPreset: 'teal',
+      published: true,
+      createdAt: now,
+    })
+    .onConflictDoNothing();
+}
+
+const PHASE2_DDL_STATEMENTS = [
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS bio text NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS location text NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS designation text NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS subjects_taught_json text NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json text NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE courses ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'school'`,
+  `ALTER TABLE courses ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'English'`,
+  `ALTER TABLE courses ADD COLUMN IF NOT EXISTS instructor_name text NOT NULL DEFAULT ''`,
+  `ALTER TABLE courses ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE learning_paths ADD COLUMN IF NOT EXISTS skills_json text NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE learning_paths ADD COLUMN IF NOT EXISTS study_duration_days integer NOT NULL DEFAULT 30`,
+  `ALTER TABLE learning_paths ADD COLUMN IF NOT EXISTS page_design text NOT NULL DEFAULT 'soft'`,
+  `ALTER TABLE learning_paths ADD COLUMN IF NOT EXISTS color_preset text NOT NULL DEFAULT 'teal'`,
+  `ALTER TABLE learning_paths ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE demo_leads ADD COLUMN IF NOT EXISTS tenant_id text NOT NULL DEFAULT ''`,
+  `ALTER TABLE demo_leads ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'new'`,
+  `CREATE TABLE IF NOT EXISTS planner_items (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    user_id text NOT NULL,
+    kind text NOT NULL DEFAULT 'event',
+    title text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    scheduled_date text NOT NULL,
+    start_time text NOT NULL DEFAULT '09:00',
+    end_time text NOT NULL DEFAULT '10:00',
+    shared_with_school boolean NOT NULL DEFAULT false,
+    completed boolean NOT NULL DEFAULT false,
+    created_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_planner_tenant_date ON planner_items (tenant_id, scheduled_date)`,
+  `CREATE TABLE IF NOT EXISTS skill_topics (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    title text NOT NULL,
+    subject text NOT NULL,
+    class_label text NOT NULL,
+    lessons_count integer NOT NULL DEFAULT 4,
+    active boolean NOT NULL DEFAULT true,
+    daily_challenge_date text NOT NULL DEFAULT '',
+    created_by text NOT NULL,
+    created_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_skill_topics_tenant ON skill_topics (tenant_id)`,
+];
+
+export async function ensurePhase2Schema(): Promise<void> {
+  const existingCols = await pool.query<{ table_name: string; column_name: string }>(
+    `SELECT table_name, column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name IN ('users', 'courses', 'learning_paths', 'demo_leads', 'planner_items', 'skill_topics')`
+  );
+  const colSet = new Set(existingCols.rows.map((r) => `${r.table_name}.${r.column_name}`));
+  const required = [
+    'users.bio',
+    'users.preferences_json',
+    'courses.visibility',
+    'learning_paths.page_design',
+    'demo_leads.tenant_id',
+    'planner_items.id',
+    'skill_topics.id',
+  ];
+  if (required.every((key) => colSet.has(key))) {
+    return;
+  }
+
+  for (const ddl of PHASE2_DDL_STATEMENTS) {
+    await pool.query(ddl);
+  }
 }
 
 /**
- * Production startup check: does NOT seed any demo or sample schools.
+ * Production startup check: applies safe idempotent schema extensions without seeding demo schools.
  * Schools register cleanly on demand via POST /api/schools/register.
  */
 export async function ensureSeeded(): Promise<void> {
   if (!seedPromise) {
-    seedPromise = Promise.resolve();
+    seedPromise = ensurePhase2Schema().catch((err) => {
+      seedPromise = null;
+      throw err;
+    });
   }
   return seedPromise;
 }

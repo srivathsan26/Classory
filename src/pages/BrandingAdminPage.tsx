@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
   ClipboardList,
   Download,
   FileText,
+  Inbox,
   Palette,
+  Search,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -12,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type {
+  AdminEnquiryItem,
   AuditLogEntry,
   ConsentRecord,
   ConsentScope,
@@ -22,6 +26,7 @@ import type {
 
 export const BrandingAdminPage: React.FC = () => {
   const { tenant, apiFetch, setTenantBranding } = useAuth();
+  const location = useLocation();
 
   const [name, setName] = useState(tenant?.name ?? '');
   const [shortName, setShortName] = useState(tenant?.shortName ?? '');
@@ -49,6 +54,11 @@ export const BrandingAdminPage: React.FC = () => {
   const [students, setStudents] = useState<UserProfile[]>([]);
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [enquiries, setEnquiries] = useState<AdminEnquiryItem[]>([]);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditCategory, setAuditCategory] = useState<
+    'all' | 'auth' | 'assessments' | 'org' | 'privacy'
+  >('all');
 
   const [consentScope, setConsentScope] = useState<ConsentScope>('school_proctoring');
   const [consentStudentId, setConsentStudentId] = useState('');
@@ -60,10 +70,11 @@ export const BrandingAdminPage: React.FC = () => {
 
   const loadGovernance = async () => {
     try {
-      const [stuRes, conRes, logRes] = await Promise.all([
+      const [stuRes, conRes, logRes, enqRes] = await Promise.all([
         apiFetch<{ students: UserProfile[] }>('/api/teacher/students'),
         apiFetch<{ records: ConsentRecord[] }>('/api/privacy/consents'),
         apiFetch<{ logs: AuditLogEntry[] }>('/api/admin/audit-logs'),
+        apiFetch<{ enquiries: AdminEnquiryItem[] }>('/api/admin/enquiries').catch(() => ({ enquiries: [] })),
       ]);
       const stus = stuRes.students ?? [];
       setStudents(stus);
@@ -73,6 +84,7 @@ export const BrandingAdminPage: React.FC = () => {
       }
       setConsents(conRes.records ?? []);
       setAuditLogs(logRes.logs ?? []);
+      setEnquiries(enqRes.enquiries ?? []);
     } catch {
       // ignore if user role or transient error
     }
@@ -81,6 +93,15 @@ export const BrandingAdminPage: React.FC = () => {
   useEffect(() => {
     void loadGovernance();
   }, []);
+
+  useEffect(() => {
+    const hashId = location.hash.replace(/^#/, '');
+    if (!hashId) return;
+    const el = document.getElementById(hashId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash]);
 
   const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -198,22 +219,83 @@ export const BrandingAdminPage: React.FC = () => {
     }
   };
 
+  const handleEnquiryStatusChange = async (id: string, status: 'new' | 'contacted' | 'resolved') => {
+    setError('');
+    try {
+      const res = await apiFetch<{ enquiry: AdminEnquiryItem }>(`/api/admin/enquiries/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setEnquiries((prev) => prev.map((e) => (e.id === id ? res.enquiry : e)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update enquiry status.');
+    }
+  };
+
+  const filteredAuditLogs = auditLogs.filter((log) => {
+    const q = auditSearch.trim().toLowerCase();
+    const act = log.action.toLowerCase();
+    const catMatch =
+      auditCategory === 'all'
+        ? true
+        : auditCategory === 'auth'
+          ? /auth|login|password|member|user|school_register/.test(act)
+          : auditCategory === 'assessments'
+            ? /exam|test|proctor|question|skill/.test(act)
+            : auditCategory === 'org'
+              ? /brand|tenant|enquiry|course|learning_path/.test(act)
+              : /privacy|consent|erase|export/.test(act);
+    if (!catMatch) return false;
+    if (!q) return true;
+    return (
+      log.actorName.toLowerCase().includes(q) ||
+      log.action.toLowerCase().includes(q) ||
+      log.targetType.toLowerCase().includes(q) ||
+      log.targetId.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-8">
-      <div>
-        <p className="eyebrow text-[var(--teal-900)]">Under Your Name · Admin Controls</p>
-        <h1 className="mt-1 text-2xl font-bold sm:text-3xl">School branding, minor privacy &amp; AI governance</h1>
-        <p className="mt-1 text-sm text-[var(--grey-text)]">
-          Your name and logo, configurable privacy policies, consent records, and verifiable admin audit logs.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow text-[var(--teal-ink)]">Organization &amp; Brand Studio</p>
+          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">School branding, domain &amp; governance</h1>
+          <p className="mt-1 text-sm text-[var(--grey-text)]">
+            Your name and logo, custom school domain, plans &amp; feature switches, privacy policies, and admin audit logs.
+          </p>
+        </div>
+
+        <nav aria-label="Branding sections" className="flex flex-wrap items-center gap-1.5 text-xs">
+          {[
+            { href: '#brand-kit', label: 'Brand Kit' },
+            { href: '#domain', label: 'Domain' },
+            { href: '#features', label: 'Plans & Features' },
+            { href: '#enquiries', label: 'Enquiries' },
+            { href: '#privacy', label: 'Privacy & Consent' },
+            { href: '#audit-log', label: 'Audit Log' },
+          ].map((sec) => (
+            <a
+              key={sec.href}
+              href={sec.href}
+              className={`rounded-lg border px-2.5 py-1.5 font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                location.hash === sec.href
+                  ? 'border-[var(--teal-500)]/40 bg-[var(--teal-surface)] text-[var(--teal-ink)]'
+                  : 'border-[var(--grey-border)] bg-[var(--surface-card)] text-[var(--grey-text)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {sec.label}
+            </a>
+          ))}
+        </nav>
       </div>
 
       <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-6">
-          <div className="classory-card p-6 space-y-4">
+          <div id="brand-kit" className="classory-card p-6 space-y-4 scroll-mt-20">
             <div className="flex items-center gap-2 font-bold text-base">
-              <Palette className="h-4.5 w-4.5 text-[var(--teal-900)]" />
-              <span>White-label identity</span>
+              <Palette className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+              <span>Brand Kit &amp; School Identity</span>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -239,7 +321,7 @@ export const BrandingAdminPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div id="domain" className="grid grid-cols-1 gap-4 sm:grid-cols-2 scroll-mt-20">
               <div>
                 <label htmlFor="br-sub" className="block text-xs font-semibold mb-1">Custom web address</label>
                 <input
@@ -257,7 +339,7 @@ export const BrandingAdminPage: React.FC = () => {
                   id="br-plan"
                   value={plan}
                   onChange={(e) => setPlan(e.target.value as PlanTier)}
-                  className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-sm"
                 >
                   <option value="enterprise_premium">Enterprise Premium (Full Campus + AI &amp; Analytics)</option>
                   <option value="enterprise_basic">Enterprise Basic</option>
@@ -329,10 +411,10 @@ export const BrandingAdminPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="classory-card p-6 space-y-4">
+          <div id="privacy" className="classory-card p-6 space-y-4 scroll-mt-20">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-bold text-base">
-                <FileText className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+                <FileText className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
                 <span>School Privacy Policy &amp; Terms (Minors)</span>
               </div>
               <div className="flex items-center gap-2">
@@ -376,10 +458,10 @@ export const BrandingAdminPage: React.FC = () => {
         </div>
 
         <div className="lg:col-span-5 space-y-5">
-          <div className="classory-card p-6 space-y-4">
+          <div id="features" className="classory-card p-6 space-y-4 scroll-mt-20">
             <div className="flex items-center gap-2 font-bold text-base">
-              <Shield className="h-4.5 w-4.5 text-[var(--teal-900)]" />
-              <span>AI &amp; Brand Governance</span>
+              <Shield className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+              <span>Plans, Features &amp; AI Governance</span>
             </div>
 
             <label className="flex items-start gap-3 cursor-pointer">
@@ -406,7 +488,7 @@ export const BrandingAdminPage: React.FC = () => {
               />
               <div>
                 <div className="text-sm font-semibold flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
                   <span>Enable AI features (Clay AI, Test Generator, AI Grading)</span>
                 </div>
                 <div className="text-xs text-[var(--grey-text)]">
@@ -474,7 +556,7 @@ export const BrandingAdminPage: React.FC = () => {
                     id="br-retention"
                     value={proctoringRetentionDays}
                     onChange={(e) => setProctoringRetentionDays(Number(e.target.value))}
-                    className="rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs"
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs"
                   >
                     <option value={7}>7 days (auto-purge)</option>
                     <option value={30}>30 days (recommended)</option>
@@ -492,7 +574,7 @@ export const BrandingAdminPage: React.FC = () => {
           )}
 
           {savedMsg && (
-            <div role="status" className="rounded-xl bg-[var(--teal-50)] p-3.5 text-xs font-semibold text-[var(--teal-900)] flex items-center gap-2">
+            <div role="status" className="rounded-xl bg-[var(--teal-surface)] p-3.5 text-xs font-semibold text-[var(--teal-ink)] flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{savedMsg}</span>
             </div>
@@ -512,12 +594,12 @@ export const BrandingAdminPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="lg:col-span-6 classory-card p-6 space-y-4">
           <div className="flex items-center gap-2 font-bold text-base">
-            <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+            <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
             <span>Minor Proctoring Consent Registry</span>
           </div>
 
           {privacyMsg && (
-            <div role="status" className="rounded-xl bg-[var(--teal-50)] p-3 text-xs font-semibold text-[var(--teal-900)]">
+            <div role="status" className="rounded-xl bg-[var(--teal-surface)] p-3 text-xs font-semibold text-[var(--teal-ink)]">
               {privacyMsg}
             </div>
           )}
@@ -530,7 +612,7 @@ export const BrandingAdminPage: React.FC = () => {
                   id="consent-scope"
                   value={consentScope}
                   onChange={(e) => setConsentScope(e.target.value as ConsentScope)}
-                  className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
                 >
                   <option value="school_proctoring">School-level proctoring authorization</option>
                   <option value="parent_proctoring">Parent/guardian consent on file</option>
@@ -543,7 +625,7 @@ export const BrandingAdminPage: React.FC = () => {
                     id="consent-student"
                     value={consentStudentId}
                     onChange={(e) => setConsentStudentId(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
                   >
                     {students.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -592,7 +674,7 @@ export const BrandingAdminPage: React.FC = () => {
 
         <section className="lg:col-span-6 classory-card p-6 space-y-4">
           <div className="flex items-center gap-2 font-bold text-base">
-            <Download className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+            <Download className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
             <span>Student Data Export &amp; Right-to-Erasure</span>
           </div>
           <p className="text-xs text-[var(--grey-text)]">
@@ -608,7 +690,7 @@ export const BrandingAdminPage: React.FC = () => {
                 setSelectedStudentId(e.target.value);
                 setConfirmEraseId('');
               }}
-              className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2 text-xs"
+              className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs"
             >
               {students.length === 0 && <option value="">No students enrolled yet</option>}
               {students.map((s) => (
@@ -646,14 +728,105 @@ export const BrandingAdminPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Admin Audit Log */}
-      <section className="classory-card p-6 space-y-4">
-        <div className="flex items-center gap-2 font-bold text-base">
-          <ClipboardList className="h-4.5 w-4.5 text-[var(--teal-900)]" />
-          <span>Admin &amp; Governance Audit Log ({auditLogs.length})</span>
+      {/* Brand Studio Enquiries Inbox */}
+      <section id="enquiries" className="classory-card p-6 space-y-4 scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-bold text-base">
+            <Inbox className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+            <span>Brand Studio Enquiries Inbox ({enquiries.length})</span>
+          </div>
+          <span className="text-xs text-[var(--grey-text)]">Admission &amp; website enquiries scoped to {tenant?.name}</span>
         </div>
-        {auditLogs.length === 0 ? (
-          <p className="text-xs text-[var(--grey-text)]">No administrative actions logged yet.</p>
+
+        {enquiries.length === 0 ? (
+          <p className="text-xs text-[var(--grey-text)]">No enquiries submitted for your school yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--grey-border)] text-[var(--grey-text)]">
+                  <th className="py-2 pr-3 font-semibold">Contact</th>
+                  <th className="py-2 pr-3 font-semibold">School</th>
+                  <th className="py-2 pr-3 font-semibold">Email / Phone</th>
+                  <th className="py-2 pr-3 font-semibold">Plan Interest</th>
+                  <th className="py-2 pr-3 font-semibold">Notes</th>
+                  <th className="py-2 pr-3 font-semibold">Created</th>
+                  <th className="py-2 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {enquiries.map((enq) => (
+                  <tr key={enq.id} className="border-b border-[var(--grey-border)]/60">
+                    <td className="py-2.5 pr-3 font-semibold text-[var(--ink)]">{enq.contactName}</td>
+                    <td className="py-2.5 pr-3 text-[var(--grey-text)]">{enq.schoolName}</td>
+                    <td className="py-2.5 pr-3 text-[var(--grey-text)]">
+                      <div>{enq.email}</div>
+                      <div className="font-mono-tabular text-[11px]">{enq.phone}</div>
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium">{enq.planInterest}</td>
+                    <td className="py-2.5 pr-3 text-[var(--grey-text)] max-w-xs truncate">{enq.notes || '—'}</td>
+                    <td className="py-2.5 pr-3 font-mono-tabular text-[var(--grey-text)] whitespace-nowrap">
+                      {new Date(enq.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="py-2.5">
+                      <select
+                        aria-label={`Enquiry status for ${enq.contactName}`}
+                        value={enq.status}
+                        onChange={(e) =>
+                          handleEnquiryStatusChange(enq.id, e.target.value as 'new' | 'contacted' | 'resolved')
+                        }
+                        className="rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2 py-1 text-xs font-semibold"
+                      >
+                        <option value="new">New</option>
+                        <option value="contacted">Contacted</option>
+                        <option value="resolved">Resolved</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Admin Audit Log */}
+      <section id="audit-log" className="classory-card p-6 space-y-4 scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-bold text-base">
+            <ClipboardList className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+            <span>Admin &amp; Governance Audit Log ({filteredAuditLogs.length})</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--grey-text)]" />
+              <input
+                type="search"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Search actor, action…"
+                aria-label="Filter audit logs"
+                className="rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] pl-8 pr-3 py-1.5 text-xs"
+              />
+            </div>
+            <select
+              aria-label="Audit log category"
+              value={auditCategory}
+              onChange={(e) =>
+                setAuditCategory(e.target.value as 'all' | 'auth' | 'assessments' | 'org' | 'privacy')
+              }
+              className="rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All</option>
+              <option value="auth">Auth &amp; Access</option>
+              <option value="assessments">Assessments &amp; Proctoring</option>
+              <option value="org">Organization &amp; Branding</option>
+              <option value="privacy">Content &amp; Privacy</option>
+            </select>
+          </div>
+        </div>
+        {filteredAuditLogs.length === 0 ? (
+          <p className="text-xs text-[var(--grey-text)]">No administrative actions match the selected filter.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -666,7 +839,7 @@ export const BrandingAdminPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {auditLogs.slice(0, 20).map((log) => (
+                {filteredAuditLogs.slice(0, 25).map((log) => (
                   <tr key={log.id} className="border-b border-[var(--grey-border)]/60">
                     <td className="py-2.5 pr-3 font-mono-tabular text-[var(--grey-text)] whitespace-nowrap">
                       {new Date(log.createdAt).toLocaleString()}
@@ -674,7 +847,7 @@ export const BrandingAdminPage: React.FC = () => {
                     <td className="py-2.5 pr-3 font-medium">
                       {log.actorName} <span className="text-[var(--grey-text)] capitalize">({log.actorRole})</span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono-tabular text-[var(--teal-900)]">{log.action}</td>
+                    <td className="py-2.5 pr-3 font-mono-tabular text-[var(--teal-ink)]">{log.action}</td>
                     <td className="py-2.5 text-[var(--grey-text)]">
                       {log.targetType}:{log.targetId}
                     </td>

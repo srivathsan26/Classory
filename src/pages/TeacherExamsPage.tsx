@@ -6,6 +6,7 @@ import {
   FileText,
   Printer,
   Save,
+  Search,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -56,6 +57,8 @@ export const TeacherExamsPage: React.FC = () => {
   const [tabSwitchLimit, setTabSwitchLimit] = useState(3);
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
+  const [examInstructions, setExamInstructions] = useState('');
+  const [instructionsMode, setInstructionsMode] = useState<'raw' | 'split' | 'preview'>('raw');
 
   // Configure Exam from Question Bank state
   const [bankQuestions, setBankQuestions] = useState<QuestionBankItem[]>([]);
@@ -73,6 +76,7 @@ export const TeacherExamsPage: React.FC = () => {
   const [attempts, setAttempts] = useState<ExamAttemptSummary[]>([]);
   const [printTest, setPrintTest] = useState<GeneratedTest | null>(null);
   const [includeAnswerKey, setIncludeAnswerKey] = useState(false);
+  const [paperSearch, setPaperSearch] = useState('');
 
   // Grading state
   const [gradingReport, setGradingReport] = useState<GradingReportData | null>(null);
@@ -222,6 +226,7 @@ export const TeacherExamsPage: React.FC = () => {
           negativeMarkFraction,
           antiCheatEnabled,
           tabSwitchLimit,
+          instructions: examInstructions,
           sections,
         }),
       });
@@ -262,11 +267,11 @@ export const TeacherExamsPage: React.FC = () => {
       {/* Header + Segmented Tabs */}
       <div className="no-print flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">For Teachers · Exams &amp; Correction</p>
+          <p className="eyebrow text-[var(--teal-ink)]">For Teachers · Exams &amp; Correction</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Less correction. More teaching.</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-white p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-1">
           {[
             { id: 'generator', label: 'AI Test Generator' },
             { id: 'configure', label: 'Exam Builder' },
@@ -286,6 +291,32 @@ export const TeacherExamsPage: React.FC = () => {
               {tab.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* 4 Summary KPI Cards */}
+      <div className="no-print grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[var(--grey-border)] bg-[var(--teal-surface)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-ink)]">Live Now</div>
+          <div className="mt-1 text-2xl font-bold font-mono-tabular text-[var(--teal-ink)]">
+            {tests.filter((t) => t.published).length}
+          </div>
+        </div>
+        <div className="classory-card p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--grey-text)]">With Schedule</div>
+          <div className="mt-1 text-2xl font-bold font-mono-tabular text-[var(--ink)]">
+            {tests.filter((t) => Boolean(t.settings?.startAt || t.settings?.endAt)).length}
+          </div>
+        </div>
+        <div className="classory-card p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--grey-text)]">Submissions</div>
+          <div className="mt-1 text-2xl font-bold font-mono-tabular text-[var(--ink)]">{attempts.length}</div>
+        </div>
+        <div className="rounded-2xl border border-[var(--red)]/20 bg-[var(--red-50)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--red)]">Flagged Scripts</div>
+          <div className="mt-1 text-2xl font-bold font-mono-tabular text-[var(--red)]">
+            {attempts.filter((a) => a.tabSwitches > 0 || a.percentage < 60).length}
+          </div>
         </div>
       </div>
 
@@ -379,7 +410,7 @@ export const TeacherExamsPage: React.FC = () => {
                 <label className="block text-xs font-semibold mb-1">
                   Upload {sourceMode.toUpperCase()} or paste excerpt
                 </label>
-                <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--teal-500)] bg-[var(--teal-50)]/40 py-2.5 text-xs font-semibold text-[var(--teal-900)] cursor-pointer hover:bg-[var(--teal-50)]">
+                <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--teal-500)] bg-[var(--teal-surface)] py-2.5 text-xs font-semibold text-[var(--teal-ink)] cursor-pointer hover:opacity-90">
                   <Upload className="h-4 w-4" />
                   <span>Choose {sourceMode.toUpperCase()} / text file</span>
                   <input type="file" onChange={handleFileImport} className="sr-only" />
@@ -418,8 +449,8 @@ export const TeacherExamsPage: React.FC = () => {
                       onClick={() => toggleType(qt.id as QuestionType)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         active
-                          ? 'border-[var(--teal-900)] bg-[var(--teal-50)] text-[var(--teal-900)]'
-                          : 'border-[var(--grey-border)] bg-white text-[var(--grey-text)]'
+                          ? 'border-[var(--teal-ink)] bg-[var(--teal-surface)] text-[var(--teal-ink)]'
+                          : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--grey-text)]'
                       }`}
                     >
                       {qt.label}
@@ -436,7 +467,7 @@ export const TeacherExamsPage: React.FC = () => {
             )}
 
             {saveSuccess && (
-              <div role="status" className="rounded-xl bg-[var(--teal-50)] p-3 text-xs font-medium text-[var(--teal-900)] flex items-center gap-2">
+              <div role="status" className="rounded-xl bg-[var(--teal-surface)] p-3 text-xs font-medium text-[var(--teal-ink)] flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{saveSuccess}</span>
               </div>
@@ -510,8 +541,8 @@ export const TeacherExamsPage: React.FC = () => {
                 </div>
 
                 {drafts.map((q, idx) => (
-                  <div key={idx} className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)]/50 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--teal-900)]">
+                  <div key={idx} className="rounded-2xl border border-[var(--grey-border)] bg-[var(--surface-subtle)] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--teal-ink)]">
                       <span>Q{idx + 1} · {q.type.toUpperCase()} · {q.difficulty}</span>
                       <button
                         type="button"
@@ -525,7 +556,7 @@ export const TeacherExamsPage: React.FC = () => {
                       rows={2}
                       value={q.prompt}
                       onChange={(e) => updateDraftField(idx, { prompt: e.target.value })}
-                      className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm"
                     />
                     {q.options.length > 0 && (
                       <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-xs">
@@ -539,7 +570,7 @@ export const TeacherExamsPage: React.FC = () => {
                               nextOpts[oIdx] = e.target.value;
                               updateDraftField(idx, { options: nextOpts });
                             }}
-                            className="rounded-lg border border-[var(--grey-border)] bg-white px-2.5 py-1.5"
+                            className="rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5"
                           />
                         ))}
                       </div>
@@ -551,7 +582,7 @@ export const TeacherExamsPage: React.FC = () => {
                           type="text"
                           value={q.correctAnswer}
                           onChange={(e) => updateDraftField(idx, { correctAnswer: e.target.value })}
-                          className="mt-1 w-full rounded-lg border border-[var(--grey-border)] bg-white px-2.5 py-1.5"
+                          className="mt-1 w-full rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5"
                         />
                       </div>
                       <div>
@@ -560,7 +591,7 @@ export const TeacherExamsPage: React.FC = () => {
                           type="text"
                           value={q.explanation}
                           onChange={(e) => updateDraftField(idx, { explanation: e.target.value })}
-                          className="mt-1 w-full rounded-lg border border-[var(--grey-border)] bg-white px-2.5 py-1.5"
+                          className="mt-1 w-full rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5"
                         />
                       </div>
                     </div>
@@ -577,7 +608,7 @@ export const TeacherExamsPage: React.FC = () => {
         <form onSubmit={handleCreateConfiguredExam} className="no-print grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-5 classory-card p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <Sliders className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+              <Sliders className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
               <h2 className="text-base font-bold">Exam timing, marking &amp; anti-cheat</h2>
             </div>
 
@@ -647,12 +678,71 @@ export const TeacherExamsPage: React.FC = () => {
                   id="cfg-neg"
                   value={negativeMarkFraction}
                   onChange={(e) => setNegativeMarkFraction(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[var(--grey-border)] bg-white px-2.5 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-sm"
                 >
                   <option value={0}>None (0)</option>
                   <option value={0.25}>-25% (-1/4)</option>
                   <option value={0.5}>-50% (-1/2)</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-[var(--grey-text)] mr-1">Quick presets:</span>
+              {[30, 45, 60, 90, 120, 180].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setDurationMinutes(mins)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold font-mono-tabular cursor-pointer ${
+                    durationMinutes === mins
+                      ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] text-[var(--teal-ink)]'
+                      : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--grey-text)]'
+                  }`}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="cfg-instructions" className="text-xs font-semibold">
+                  Exam Instructions
+                </label>
+                <div className="flex items-center gap-1 rounded-lg border border-[var(--grey-border)] bg-[var(--grey-50)] p-0.5 text-[11px]">
+                  {(['raw', 'split', 'preview'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setInstructionsMode(m)}
+                      className={`rounded-md px-2 py-0.5 font-semibold capitalize cursor-pointer ${
+                        instructionsMode === m
+                          ? 'bg-[var(--surface-elevated)] text-[var(--teal-ink)] shadow-sm'
+                          : 'text-[var(--grey-text)]'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={instructionsMode === 'split' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2' : ''}>
+                {instructionsMode !== 'preview' && (
+                  <textarea
+                    id="cfg-instructions"
+                    rows={3}
+                    value={examInstructions}
+                    onChange={(e) => setExamInstructions(e.target.value)}
+                    placeholder="Enter candidate guidelines, calculator policy, or section rules…"
+                    className="w-full rounded-xl border border-[var(--grey-border)] px-3 py-2 text-xs leading-relaxed"
+                  />
+                )}
+                {instructionsMode !== 'raw' && (
+                  <div className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-3 text-xs leading-relaxed text-[var(--ink)] min-h-[74px] whitespace-pre-wrap">
+                    {examInstructions.trim() || 'Instructions preview will appear here.'}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -708,7 +798,7 @@ export const TeacherExamsPage: React.FC = () => {
                     max={10}
                     value={tabSwitchLimit}
                     onChange={(e) => setTabSwitchLimit(Number(e.target.value))}
-                    className="w-16 rounded-lg border border-[var(--grey-border)] bg-white px-2 py-1 text-center tabular-nums"
+                    className="w-16 rounded-lg border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-2 py-1 text-center tabular-nums"
                   />
                 </div>
               )}
@@ -720,7 +810,7 @@ export const TeacherExamsPage: React.FC = () => {
               </div>
             )}
             {cfgNotice && (
-              <div role="status" className="rounded-xl bg-[var(--teal-50)] p-3 text-xs font-semibold text-[var(--teal-900)]">
+              <div role="status" className="rounded-xl bg-[var(--teal-surface)] p-3 text-xs font-semibold text-[var(--teal-ink)]">
                 {cfgNotice}
               </div>
             )}
@@ -742,7 +832,7 @@ export const TeacherExamsPage: React.FC = () => {
                   Selected questions are grouped into subject sections automatically.
                 </p>
               </div>
-              <span className="text-xs font-bold text-[var(--teal-900)] tabular-nums">
+              <span className="text-xs font-bold text-[var(--teal-ink)] tabular-nums">
                 {selectedBankIds.length} selected
               </span>
             </div>
@@ -754,7 +844,9 @@ export const TeacherExamsPage: React.FC = () => {
                   <label
                     key={q.id}
                     className={`flex items-start gap-3 rounded-xl border p-3.5 text-xs cursor-pointer transition-colors ${
-                      checked ? 'border-[var(--teal-900)] bg-[var(--teal-50)]/40' : 'border-[var(--grey-border)] bg-white'
+                      checked
+                        ? 'border-[var(--teal-ink)] bg-[var(--teal-surface)]'
+                        : 'border-[var(--grey-border)] bg-[var(--surface-elevated)]'
                     }`}
                   >
                     <input
@@ -768,7 +860,7 @@ export const TeacherExamsPage: React.FC = () => {
                       className="mt-0.5 h-4 w-4 accent-[var(--teal-900)]"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[var(--teal-900)]">
+                      <div className="font-semibold text-[var(--teal-ink)]">
                         {q.subject} · {q.chapter} · {q.difficulty}
                       </div>
                       <div className="mt-0.5 font-medium text-[var(--ink)]">{q.prompt}</div>
@@ -786,10 +878,10 @@ export const TeacherExamsPage: React.FC = () => {
         <div className="no-print space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="lg:col-span-5 classory-card p-6">
-              <div className="text-3xl font-bold text-[var(--teal-900)]">0 weekends</div>
+              <div className="text-3xl font-bold text-[var(--teal-ink)]">0 weekends</div>
               <div className="mt-1 text-base font-semibold">Post-test report before next class</div>
 
-              <div className="mt-5 rounded-2xl bg-[var(--grey-50)] border border-[var(--grey-border)] p-4">
+              <div className="mt-5 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--grey-border)] p-4">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span>
                     {gradingReport.classLabel} · {gradingReport.subject} · {gradingReport.testTitle}
@@ -809,7 +901,7 @@ export const TeacherExamsPage: React.FC = () => {
                           {ch.percent}%
                         </span>
                       </div>
-                      <div className="mt-1.5 h-2 rounded-full bg-white">
+                      <div className="mt-1.5 h-2 rounded-full bg-[var(--surface-card)]">
                         <div
                           className="h-2 rounded-full"
                           style={{
@@ -842,7 +934,7 @@ export const TeacherExamsPage: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-bold">{sub.studentName}</span>
                       {sub.gradedBy === 'ai' ? (
-                        <span className="rounded-lg bg-[var(--teal-50)] px-2.5 py-1 text-xs font-bold text-[var(--teal-900)] tabular-nums">
+                        <span className="rounded-lg bg-[var(--teal-surface)] px-2.5 py-1 text-xs font-bold text-[var(--teal-ink)] tabular-nums">
                           {sub.awardedMarks} / {sub.maxMarks} marks
                         </span>
                       ) : (
@@ -877,8 +969,16 @@ export const TeacherExamsPage: React.FC = () => {
       {activeTab === 'published' && (
         <div className="no-print space-y-6">
           <div className="classory-card p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[var(--grey-text)]">
-              Print-ready exam papers include your school header, student roll-number box, question marks, and optional teacher answer key.
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--grey-text)]" />
+              <input
+                type="search"
+                value={paperSearch}
+                onChange={(e) => setPaperSearch(e.target.value)}
+                placeholder="Search papers by title, subject, or class…"
+                aria-label="Search published papers"
+                className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] pl-9 pr-3 py-2 text-xs"
+              />
             </div>
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink)] cursor-pointer">
               <input
@@ -892,35 +992,45 @@ export const TeacherExamsPage: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            {tests.map((test) => {
-              const s = test.settings;
-              return (
-                <div key={test.id} className="classory-card p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <h3 className="text-base font-bold">{test.title}</h3>
-                    <p className="text-xs text-[var(--grey-text)] mt-0.5">
-                      {test.classLabel} · {test.subject} · {test.questions.length} questions · {test.durationMinutes} min
-                      {s?.negativeMarkFraction ? ` · -${Math.round(s.negativeMarkFraction * 100)}% negative` : ''}
-                      {s?.shuffleQuestions ? ' · Shuffled' : ''}
-                      {s?.antiCheatEnabled ? ' · Tab-switch lock' : ''}
-                    </p>
+            {tests
+              .filter((t) => {
+                const q = paperSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  t.title.toLowerCase().includes(q) ||
+                  t.subject.toLowerCase().includes(q) ||
+                  t.classLabel.toLowerCase().includes(q)
+                );
+              })
+              .map((test) => {
+                const s = test.settings;
+                return (
+                  <div key={test.id} className="classory-card p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-base font-bold">{test.title}</h3>
+                      <p className="text-xs text-[var(--grey-text)] mt-0.5">
+                        {test.classLabel} · {test.subject} · {test.questions.length} questions · {test.durationMinutes} min
+                        {s?.negativeMarkFraction ? ` · -${Math.round(s.negativeMarkFraction * 100)}% negative` : ''}
+                        {s?.shuffleQuestions ? ' · Shuffled' : ''}
+                        {s?.antiCheatEnabled ? ' · Tab-switch lock' : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintPaper(test)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Printer className="h-4 w-4 text-[var(--teal-ink)]" />
+                      Export printable PDF
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handlePrintPaper(test)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer"
-                  >
-                    <Printer className="h-4 w-4 text-[var(--teal-900)]" />
-                    Export printable PDF
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
 
           <div className="classory-card p-6 space-y-3">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+              <ShieldCheck className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
               <h2 className="text-base font-bold">Recent student exam submissions &amp; integrity</h2>
             </div>
             <div className="space-y-2">
@@ -936,7 +1046,7 @@ export const TeacherExamsPage: React.FC = () => {
                     <span className={att.tabSwitches > 0 ? 'font-bold text-[var(--red)]' : 'text-[var(--grey-text)]'}>
                       {att.tabSwitches} tab switches
                     </span>
-                    <span className="font-bold text-[var(--teal-900)]">
+                    <span className="font-bold text-[var(--teal-ink)]">
                       {att.score}/{att.maxScore} ({att.percentage}%)
                     </span>
                   </div>
@@ -980,11 +1090,16 @@ export const TeacherExamsPage: React.FC = () => {
             <div>Roll No / Section: ____________________________</div>
           </div>
 
-          <div className="mt-3 text-xs text-gray-700 border-b border-gray-300 pb-3">
-            <strong>Instructions:</strong> Answer all {printTest.questions.length} questions carefully.
-            {printTest.settings?.negativeMarkFraction
-              ? ` Negative marking applies: -${Math.round(printTest.settings.negativeMarkFraction * 100)}% per wrong answer.`
-              : ' No negative marking applies.'}
+          <div className="mt-3 text-xs text-gray-700 border-b border-gray-300 pb-3 space-y-1">
+            <div>
+              <strong>Instructions:</strong> Answer all {printTest.questions.length} questions carefully.
+              {printTest.settings?.negativeMarkFraction
+                ? ` Negative marking applies: -${Math.round(printTest.settings.negativeMarkFraction * 100)}% per wrong answer.`
+                : ' No negative marking applies.'}
+            </div>
+            {printTest.settings?.instructions && (
+              <div className="whitespace-pre-wrap text-gray-800">{printTest.settings.instructions}</div>
+            )}
           </div>
 
           <ol className="mt-5 space-y-5 text-sm">

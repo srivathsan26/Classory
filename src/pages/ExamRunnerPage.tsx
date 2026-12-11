@@ -389,7 +389,7 @@ export const ExamRunnerPage: React.FC = () => {
     const sections = settings?.sections ?? [];
     return (
       <div className="space-y-6">
-        <div className="rounded-2xl bg-[var(--ink)] p-5 text-white flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-2xl bg-[var(--bg-dark)] border border-[var(--grey-border)] p-5 text-white flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--coral)]">
               Live Exam Session · {activeExam.classLabel}
@@ -455,14 +455,14 @@ export const ExamRunnerPage: React.FC = () => {
         </div>
 
         {resumedMsg && (
-          <div role="status" className="rounded-2xl bg-[var(--teal-50)] border border-[var(--teal-500)]/30 p-3.5 text-xs font-semibold text-[var(--teal-900)]">
+          <div role="status" className="rounded-2xl bg-[var(--teal-surface)] border border-[var(--teal-500)]/30 p-3.5 text-xs font-semibold text-[var(--teal-ink)]">
             {resumedMsg}
           </div>
         )}
 
         {proctoringActive && cameraStatusNote && (
-          <div className="rounded-2xl bg-white border border-[var(--grey-border)] p-3 text-xs text-[var(--grey-text)] flex items-center gap-2">
-            <Eye className="h-4 w-4 text-[var(--teal-900)] shrink-0" />
+          <div className="rounded-2xl bg-[var(--surface-card)] border border-[var(--grey-border)] p-3 text-xs text-[var(--grey-text)] flex items-center gap-2">
+            <Eye className="h-4 w-4 text-[var(--teal-ink)] shrink-0" />
             <span>{cameraStatusNote}</span>
           </div>
         )}
@@ -489,7 +489,7 @@ export const ExamRunnerPage: React.FC = () => {
               className={`rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer ${
                 activeSectionId === 'all'
                   ? 'bg-[var(--teal-900)] text-white'
-                  : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
+                  : 'bg-[var(--surface-card)] border border-[var(--grey-border)] text-[var(--grey-text)]'
               }`}
             >
               All sections ({activeExam.questions.length})
@@ -502,7 +502,7 @@ export const ExamRunnerPage: React.FC = () => {
                 className={`rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer ${
                   activeSectionId === sec.id
                     ? 'bg-[var(--teal-900)] text-white'
-                    : 'bg-white border border-[var(--grey-border)] text-[var(--grey-text)]'
+                    : 'bg-[var(--surface-card)] border border-[var(--grey-border)] text-[var(--grey-text)]'
                 }`}
               >
                 {sec.title} · +{sec.marksPerQuestion}m
@@ -516,7 +516,7 @@ export const ExamRunnerPage: React.FC = () => {
           {orderedQuestions.map((q, idx) => (
             <fieldset key={q.id} className="classory-card p-5 space-y-3">
               <div className="flex items-center justify-between text-xs text-[var(--grey-text)]">
-                <span className="font-semibold text-[var(--teal-900)]">
+                <span className="font-semibold text-[var(--teal-ink)]">
                   Question {idx + 1} · {q.subject} · {q.chapter}
                 </span>
                 <span className="uppercase">{q.type.replace('_', ' ')}</span>
@@ -534,8 +534,8 @@ export const ExamRunnerPage: React.FC = () => {
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
                         className={`min-h-[44px] rounded-xl border px-4 py-2.5 text-left text-sm cursor-pointer transition-colors ${
                           selected
-                            ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
-                            : 'border-[var(--grey-border)] bg-white text-[var(--ink)] hover:bg-[var(--grey-50)]'
+                            ? 'border-[var(--teal-ink)] bg-[var(--teal-surface)] font-semibold text-[var(--teal-ink)]'
+                            : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--grey-50)]'
                         }`}
                       >
                         {opt}
@@ -563,7 +563,7 @@ export const ExamRunnerPage: React.FC = () => {
               onClick={() => {
                 void persistDraftNow(activeExam.id);
               }}
-              className="rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--teal-900)] cursor-pointer"
+              className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs font-semibold text-[var(--teal-ink)] cursor-pointer"
             >
               Save draft now
             </button>
@@ -578,7 +578,7 @@ export const ExamRunnerPage: React.FC = () => {
                   document.exitFullscreen().catch(() => {});
                 }
               }}
-              className="rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
+              className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
             >
               Save &amp; exit exam
             </button>
@@ -600,7 +600,7 @@ export const ExamRunnerPage: React.FC = () => {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-900)]">Teacher-Assigned Assessments</p>
+          <p className="eyebrow text-[var(--teal-ink)]">Teacher-Assigned Assessments</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Exams</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
             Scheduled, timed tests assigned by your teachers — distinct from daily chapter quizzes.
@@ -608,7 +608,7 @@ export const ExamRunnerPage: React.FC = () => {
         </div>
         <Link
           to="/app/classrooms"
-          className="text-xs font-semibold text-[var(--teal-900)] hover:underline whitespace-nowrap shrink-0"
+          className="text-xs font-semibold text-[var(--teal-ink)] hover:underline whitespace-nowrap shrink-0"
         >
           Daily quizzes in Classrooms →
         </Link>
@@ -616,13 +616,13 @@ export const ExamRunnerPage: React.FC = () => {
 
       {/* Phase 3E Explicit Student Proctoring Consent Gate */}
       {pendingProctorExam && (
-        <div className="classory-card p-6 border-[var(--teal-900)] space-y-4">
+        <div className="classory-card p-6 border-[var(--teal-ink)] space-y-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
               <Camera className="h-5 w-5" />
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-900)]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal-ink)]">
                 Proctored Exam Consent Required
               </span>
               <h2 className="mt-0.5 text-lg font-bold">{pendingProctorExam.title}</h2>
@@ -638,7 +638,7 @@ export const ExamRunnerPage: React.FC = () => {
                 </li>
               </ul>
               {consentOnFile && (
-                <div className="mt-2 text-[11px] font-medium text-[var(--teal-900)]">
+                <div className="mt-2 text-[11px] font-medium text-[var(--teal-ink)]">
                   Consent registry: School policy {consentOnFile.schoolConsented ? 'recorded' : 'pending'} · Guardian consent{' '}
                   {consentOnFile.parentConsented ? 'on file' : 'not yet recorded'}
                 </div>
@@ -668,7 +668,7 @@ export const ExamRunnerPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setPendingProctorExam(null)}
-              className="rounded-xl border border-[var(--grey-border)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
+              className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs font-semibold text-[var(--grey-text)] cursor-pointer"
             >
               Cancel
             </button>
@@ -687,7 +687,7 @@ export const ExamRunnerPage: React.FC = () => {
         <div className="classory-card p-6 space-y-5 border-[var(--teal-500)]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="text-xs font-semibold text-[var(--teal-900)]">
+              <div className="text-xs font-semibold text-[var(--teal-ink)]">
                 Exam scored {result.idempotentReplay ? '(Recovered submission)' : ''}
               </div>
               <h2 className="mt-1 text-xl font-bold">
@@ -704,7 +704,7 @@ export const ExamRunnerPage: React.FC = () => {
             {result.attempt.sectionScores.map((sec) => (
               <div key={sec.sectionTitle} className="rounded-xl bg-[var(--grey-50)] p-3.5 text-xs">
                 <div className="font-semibold">{sec.sectionTitle}</div>
-                <div className="mt-1 text-base font-bold text-[var(--teal-900)] tabular-nums">
+                <div className="mt-1 text-base font-bold text-[var(--teal-ink)] tabular-nums">
                   {sec.earned} / {sec.total} marks
                 </div>
               </div>
@@ -717,13 +717,13 @@ export const ExamRunnerPage: React.FC = () => {
                 key={item.questionId}
                 className={`rounded-xl border p-3.5 text-xs ${
                   item.isCorrect
-                    ? 'border-[var(--teal-500)]/30 bg-[var(--teal-50)]/40'
-                    : 'border-[var(--red)]/25 bg-[var(--red-50)]/40'
+                    ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)]'
+                    : 'border-[var(--red)]/25 bg-[var(--red-50)]/60'
                 }`}
               >
                 <div className="flex items-start gap-2">
                   {item.isCorrect ? (
-                    <CheckCircle2 className="h-4 w-4 text-[var(--teal-900)] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[var(--teal-ink)] shrink-0 mt-0.5" />
                   ) : (
                     <XCircle className="h-4 w-4 text-[var(--red)] shrink-0 mt-0.5" />
                   )}
@@ -733,7 +733,7 @@ export const ExamRunnerPage: React.FC = () => {
                     </div>
                     <div className="mt-1 text-[var(--grey-text)]">
                       Your answer: <strong>{item.givenAnswer || 'Skipped'}</strong> · Correct:{' '}
-                      <strong className="text-[var(--teal-900)]">{item.correctAnswer}</strong>
+                      <strong className="text-[var(--teal-ink)]">{item.correctAnswer}</strong>
                     </div>
                     {item.explanation && <div className="mt-1 text-[var(--grey-text)]">{item.explanation}</div>}
                   </div>
@@ -754,7 +754,7 @@ export const ExamRunnerPage: React.FC = () => {
           return (
             <div key={exam.id} className="classory-card p-6 flex flex-col justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold text-[var(--teal-900)]">
+                <div className="text-xs font-semibold text-[var(--teal-ink)]">
                   {exam.classLabel} · {exam.subject}
                 </div>
                 <h2 className="mt-1 text-lg font-bold">{exam.title}</h2>
@@ -801,9 +801,9 @@ export const ExamRunnerPage: React.FC = () => {
                       setPrintExam(exam);
                       setTimeout(() => window.print(), 150);
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Printer className="h-4 w-4 text-[var(--teal-900)]" />
+                    <Printer className="h-4 w-4 text-[var(--teal-ink)]" />
                     Export PDF
                   </button>
                 )}
@@ -843,7 +843,7 @@ export const ExamRunnerPage: React.FC = () => {
                       {att.tabSwitches} tab switches
                     </span>
                   )}
-                  <span className="text-sm font-bold text-[var(--teal-900)]">
+                  <span className="text-sm font-bold text-[var(--teal-ink)]">
                     {att.score}/{att.maxScore} ({att.percentage}%)
                   </span>
                 </div>

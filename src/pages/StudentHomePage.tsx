@@ -108,10 +108,10 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
   if (loading && !home) {
     return (
       <div className="space-y-4">
-        <div className="h-14 rounded-2xl bg-white border border-[var(--grey-border)] animate-pulse" />
+        <div className="h-14 rounded-2xl bg-[var(--surface-card)] border border-[var(--grey-border)] animate-pulse" />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 h-72 rounded-3xl bg-white border border-[var(--grey-border)] animate-pulse" />
-          <div className="lg:col-span-5 h-72 rounded-3xl bg-white border border-[var(--grey-border)] animate-pulse" />
+          <div className="lg:col-span-7 h-72 rounded-3xl bg-[var(--surface-card)] border border-[var(--grey-border)] animate-pulse" />
+          <div className="lg:col-span-5 h-72 rounded-3xl bg-[var(--surface-card)] border border-[var(--grey-border)] animate-pulse" />
         </div>
       </div>
     );
@@ -133,7 +133,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
       {/* Page Header: Greeting + Class + Streak Days */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
             <GraduationCap className="h-5 w-5" />
           </div>
           <div>
@@ -196,13 +196,13 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                 key={item.questionId}
                 className={`rounded-2xl border p-4 ${
                   item.isCorrect
-                    ? 'border-[var(--teal-500)]/30 bg-[var(--teal-50)]/50'
+                    ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)]'
                     : 'border-[var(--red)]/25 bg-[var(--red-50)]/60'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   {item.isCorrect ? (
-                    <CheckCircle2 className="h-4.5 w-4.5 text-[var(--teal-900)] mt-0.5 shrink-0" />
+                    <CheckCircle2 className="h-4.5 w-4.5 text-[var(--teal-ink)] mt-0.5 shrink-0" />
                   ) : (
                     <XCircle className="h-4.5 w-4.5 text-[var(--red)] mt-0.5 shrink-0" />
                   )}
@@ -221,7 +221,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
         <div className="classory-card p-6 space-y-6 animate-classory-enter">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ClipboardCheck className="h-5 w-5 text-[var(--teal-900)]" />
+              <ClipboardCheck className="h-5 w-5 text-[var(--teal-ink)]" />
               <h2 className="text-lg font-bold">Daily Quiz · {home.chapterTitle}</h2>
             </div>
             <span className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
@@ -246,16 +246,16 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                         onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
                         className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer flex items-center gap-2.5 ${
                           selected
-                            ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
-                            : 'border-[var(--grey-border)] bg-white text-[var(--ink)] hover:bg-[var(--grey-50)]'
+                            ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] font-semibold text-[var(--teal-ink)]'
+                            : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--grey-50)]'
                         }`}
                       >
                         <span
                           className={`h-3.5 w-3.5 rounded-full border shrink-0 flex items-center justify-center ${
-                            selected ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+                            selected ? 'border-[var(--teal-ink)]' : 'border-[var(--grey-text)]/40'
                           }`}
                         >
-                          {selected && <span className="h-2 w-2 rounded-full bg-[var(--teal-900)]" />}
+                          {selected && <span className="h-2 w-2 rounded-full bg-[var(--teal-ink)]" />}
                         </span>
                         <span>{opt}</span>
                       </motion.button>
@@ -293,7 +293,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
           <section aria-labelledby="todays-task-heading" className="classory-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+                <ClipboardCheck className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
                 <h2 id="todays-task-heading" className="text-xl font-bold">
                   Today&apos;s Task
                 </h2>
@@ -312,13 +312,13 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                       className={`mt-1 h-4 w-4 rounded-full border shrink-0 flex items-center justify-center transition-colors ${
                         task.done
                           ? 'border-[var(--teal-900)] bg-[var(--teal-900)]'
-                          : 'border-[var(--grey-text)]/50 bg-white'
+                          : 'border-[var(--grey-text)]/50 bg-[var(--surface-card)]'
                       }`}
                     >
                       {task.done && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                     </span>
                     <div className="min-w-0">
-                      <div className={`text-sm font-semibold ${task.done ? 'text-[var(--teal-900)]' : 'text-[var(--ink)]'}`}>
+                      <div className={`text-sm font-semibold ${task.done ? 'text-[var(--teal-ink)]' : 'text-[var(--ink)]'}`}>
                         {task.title}
                       </div>
                       <div className="text-xs text-[var(--grey-text)] truncate">{task.detail}</div>
@@ -349,7 +349,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
           <section aria-labelledby="announcements-heading" className="classory-card p-6 flex-1 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Bell className="h-4.5 w-4.5 text-[var(--teal-900)]" />
+                <Bell className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
                 <h2 id="announcements-heading" className="text-xl font-bold">
                   Announcements
                 </h2>
@@ -383,7 +383,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
             <div className="pt-1">
               <Link
                 to="/app/classrooms"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--teal-900)] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--teal-ink)] hover:underline"
               >
                 View all in Classrooms <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -405,7 +405,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                 </h2>
               </div>
               <div className="text-right tabular-nums">
-                <div className="inline-flex items-center gap-1 text-sm font-bold text-[var(--teal-900)]">
+                <div className="inline-flex items-center gap-1 text-sm font-bold text-[var(--teal-ink)]">
                   <Award className="h-4 w-4 text-[var(--coral)]" />
                   <span>{home?.points ?? 0} pts</span>
                 </div>
@@ -425,7 +425,7 @@ export const StudentHomePage: React.FC<{ startPracticeOpen?: boolean }> = ({ sta
                       <div
                         key={row.userId}
                         className={`flex items-center justify-between gap-3 py-2.5 px-2.5 rounded-xl transition-colors ${
-                          isSelf ? 'bg-[var(--teal-50)]' : 'hover:bg-[var(--grey-50)]/60'
+                          isSelf ? 'bg-[var(--teal-surface)]' : 'hover:bg-[var(--grey-50)]/60'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">

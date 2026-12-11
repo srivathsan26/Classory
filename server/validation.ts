@@ -245,6 +245,7 @@ export const examCreateSchema = z.object({
   negativeMarkFraction: z.coerce.number().min(0).max(1).optional().default(0),
   antiCheatEnabled: z.boolean().optional().default(true),
   tabSwitchLimit: z.coerce.number().int().min(1).max(20).optional().default(3),
+  instructions: z.string().max(5000).optional().default(''),
   sections: z
     .array(
       z.object({
@@ -282,6 +283,24 @@ export const courseCreateSchema = z.object({
   quizPrompt: z.string().trim().max(1000).optional(),
   quizOptions: z.array(z.string().max(400)).max(6).optional(),
   correctIndex: z.coerce.number().int().min(0).max(5).optional(),
+  visibility: z.enum(['school', 'public', 'draft']).optional().default('school'),
+  language: z.string().trim().max(40).optional().default('English'),
+  instructorName: z.string().trim().max(120).optional().default(''),
+  published: z.boolean().optional().default(true),
+  extraChapters: z
+    .array(
+      z.object({
+        title: z.string().trim().min(2).max(200),
+        kind: z.enum(['video', 'pdf', 'notes']).default('notes'),
+        content: z.string().trim().min(5).max(20_000),
+        quizPrompt: z.string().trim().max(1000).optional(),
+        quizOptions: z.array(z.string().max(400)).max(6).optional(),
+        correctIndex: z.coerce.number().int().min(0).max(5).optional(),
+      })
+    )
+    .max(20)
+    .optional()
+    .default([]),
 });
 
 export const courseCompleteChapterSchema = z.object({
@@ -404,4 +423,84 @@ export const leadSchema = z.object({
   email: z.string().trim().email().max(160),
   planInterest: z.enum(['enterprise_basic', 'enterprise_premium']).default('enterprise_premium'),
   notes: z.string().max(500).optional().default(''),
+  schoolSubdomain: z.string().trim().max(120).optional().default(''),
 });
+
+export const enquiryStatusSchema = z.object({
+  status: z.enum(['new', 'contacted', 'resolved']),
+});
+
+export const plannerItemCreateSchema = z.object({
+  kind: z.enum(['event', 'task']).default('event'),
+  title: z.string().trim().min(2, 'Title is required.').max(160),
+  description: z.string().trim().max(1000).optional().default(''),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format.'),
+  startTime: z.string().trim().max(16).optional().default('09:00'),
+  endTime: z.string().trim().max(16).optional().default('10:00'),
+  sharedWithSchool: z.boolean().optional().default(false),
+});
+
+export const plannerItemPatchSchema = z.object({
+  title: z.string().trim().min(2).max(160).optional(),
+  description: z.string().trim().max(1000).optional(),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  startTime: z.string().trim().max(16).optional(),
+  endTime: z.string().trim().max(16).optional(),
+  completed: z.boolean().optional(),
+  sharedWithSchool: z.boolean().optional(),
+});
+
+export const learningPathCreateSchema = z.object({
+  title: z.string().trim().min(2, 'Learning path title is required.').max(160),
+  description: z.string().trim().min(4, 'Description is required.').max(1500),
+  credentialTitle: z.string().trim().min(2, 'Credential title is required.').max(160),
+  courseIds: z.array(z.string().trim().max(80)).max(30).default([]),
+  skills: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
+  studyDurationDays: z.coerce.number().int().min(1).max(365).default(30),
+  pageDesign: z.enum(['soft', 'outlined', 'solid', 'minimal', 'elevated']).default('soft'),
+  colorPreset: z.enum(['teal', 'emerald', 'blue', 'amber', 'rose', 'slate']).default('teal'),
+  published: z.boolean().default(true),
+});
+
+export const learningPathUpdateSchema = learningPathCreateSchema.partial();
+
+export const skillTopicCreateSchema = z.object({
+  title: z.string().trim().min(2, 'Topic title is required.').max(160),
+  subject: z.string().trim().min(1, 'Subject is required.').max(80),
+  classLabel: z.string().trim().min(1, 'Class label is required.').max(60),
+  lessonsCount: z.coerce.number().int().min(1).max(100).default(4),
+  active: z.boolean().default(true),
+  dailyChallengeDate: z.string().trim().max(20).optional().default(''),
+});
+
+export const skillTopicPatchSchema = skillTopicCreateSchema.partial();
+
+export const profileSettingsUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().max(40).optional(),
+  bio: z.string().trim().max(1000).optional(),
+  location: z.string().trim().max(120).optional(),
+  designation: z.string().trim().max(120).optional(),
+  department: z.string().trim().max(120).optional(),
+  subjectsTaught: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+  preferences: z
+    .object({
+      emailNotifications: z.boolean().optional(),
+      pushNotifications: z.boolean().optional(),
+      language: z.string().trim().max(40).optional(),
+      showInDirectory: z.boolean().optional(),
+      shareProgressWithTeachers: z.boolean().optional(),
+      allowParentDigest: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required.').max(200),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(200),
+});
+
+export const notificationsReadSchema = z.object({
+  notificationIds: z.array(z.string().trim().min(1).max(120)).max(200),
+});
+

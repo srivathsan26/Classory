@@ -278,7 +278,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--teal-50)] text-[var(--teal-900)]">
+            <div className="mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
               <SubjectIcon className="h-6 w-6" />
             </div>
             <div>
@@ -321,17 +321,17 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)] transition-transform duration-150 group-hover:scale-105">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)] transition-transform duration-150 group-hover:scale-105">
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="text-lg font-bold text-[var(--ink)]">{mod.title}</span>
                   </div>
                   <p className="text-sm text-[var(--grey-text)]">{mod.detail}</p>
-                  <div className="pt-1 text-xs font-medium text-[var(--teal-900)] tabular-nums">
+                  <div className="pt-1 text-xs font-medium text-[var(--teal-ink)] tabular-nums">
                     {mod.countLabel}
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform mt-1 shrink-0" />
+                <ArrowRight className="h-4 w-4 text-[var(--grey-text)] group-hover:text-[var(--teal-ink)] group-hover:translate-x-1 transition-transform mt-1 shrink-0" />
               </motion.button>
             );
           })}
@@ -351,10 +351,10 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               setPyqMode(null);
               openTab(null);
             }}
-            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
+            className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <SubjectIcon className="h-3.5 w-3.5 text-[var(--teal-900)]" />
+            <SubjectIcon className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
             {subject.title}
           </button>
           <span className="text-xs text-[var(--grey-text)]">/</span>
@@ -363,7 +363,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
           </h1>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-white p-1">
+        <div className="flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-1">
           {(['materials', 'pyq', 'quiz', 'grades'] as const).map((tab) => (
             <button
               key={tab}
@@ -401,8 +401,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   }}
                   className={`classory-btn group w-full rounded-2xl border p-4 text-left cursor-pointer flex items-center justify-between ${
                     isSelected
-                      ? 'border-[var(--teal-900)] bg-[var(--teal-50)]'
-                      : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
+                      ? 'border-[var(--teal-500)] bg-[var(--teal-surface)]'
+                      : 'border-[var(--grey-border)] bg-[var(--surface-card)] hover:bg-[var(--grey-50)]'
                   }`}
                 >
                   <div>
@@ -411,7 +411,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       {count > 0 ? `${count} chapter note${count > 1 ? 's' : ''}` : 'Reference guide'}
                     </div>
                   </div>
-                  <ArrowRight className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 ${isSelected ? 'text-[var(--teal-900)]' : 'text-[var(--grey-text)]'}`} />
+                  <ArrowRight className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 ${isSelected ? 'text-[var(--teal-ink)]' : 'text-[var(--grey-text)]'}`} />
                 </button>
               );
             })}
@@ -428,7 +428,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--grey-border)] pb-4">
                 <div>
-                  <div className="text-xs font-semibold text-[var(--teal-900)]">
+                  <div className="text-xs font-semibold text-[var(--teal-ink)]">
                     {subject.title} · {selectedShelf}
                   </div>
                   <h2 className="mt-1 text-lg font-bold">{activeMaterial?.title}</h2>
@@ -454,8 +454,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       onClick={() => setSelectedMaterialId(m.id)}
                       className={`classory-btn rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                         activeMaterial?.id === m.id
-                          ? 'border-[var(--teal-900)] bg-[var(--teal-50)] text-[var(--teal-900)]'
-                          : 'border-[var(--grey-border)] bg-white text-[var(--grey-text)]'
+                          ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] text-[var(--teal-ink)]'
+                          : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] text-[var(--grey-text)]'
                       }`}
                     >
                       {m.title}
@@ -482,7 +482,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
           >
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-50)] text-[var(--teal-900)] transition-transform duration-150 group-hover:scale-105">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)] transition-transform duration-150 group-hover:scale-105">
                   <ClipboardCheck className="h-5 w-5" />
                 </span>
                 <span className="text-xl font-bold">MCQs</span>
@@ -490,11 +490,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               <p className="mt-2 text-sm text-[var(--grey-text)]">
                 Previous year objective questions with instant check and step-by-step solutions.
               </p>
-              <div className="mt-3 text-xs font-semibold text-[var(--teal-900)] tabular-nums">
+              <div className="mt-3 text-xs font-semibold text-[var(--teal-ink)] tabular-nums">
                 {subjectPyqs.mcqs.length} questions available
               </div>
             </div>
-            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-ink)] group-hover:translate-x-1 transition-transform" />
           </button>
 
           <button
@@ -512,11 +512,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               <p className="mt-2 text-sm text-[var(--grey-text)]">
                 Descriptive board derivations and structured long-answer questions with marking keys.
               </p>
-              <div className="mt-3 text-xs font-semibold text-[var(--teal-900)] tabular-nums">
+              <div className="mt-3 text-xs font-semibold text-[var(--teal-ink)] tabular-nums">
                 {writingPrompts.length} prompts available
               </div>
             </div>
-            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-900)] group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="h-5 w-5 text-[var(--grey-text)] group-hover:text-[var(--teal-ink)] group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
       )}
@@ -527,7 +527,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setPyqMode(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to PYQs (MCQs / Writings)
@@ -565,16 +565,16 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                           onClick={() => setPyqAnswers((prev) => ({ ...prev, [q.id]: opt }))}
                           className={`rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer flex items-center gap-2.5 ${
                             active
-                              ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
-                              : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
+                              ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] font-semibold text-[var(--teal-ink)]'
+                              : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] hover:bg-[var(--grey-50)]'
                           }`}
                         >
                           <span
                             className={`h-3.5 w-3.5 rounded-full border shrink-0 flex items-center justify-center ${
-                              active ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+                              active ? 'border-[var(--teal-ink)]' : 'border-[var(--grey-text)]/40'
                             }`}
                           >
-                            {active && <span className="h-2 w-2 rounded-full bg-[var(--teal-900)]" />}
+                            {active && <span className="h-2 w-2 rounded-full bg-[var(--teal-ink)]" />}
                           </span>
                           <span>{opt}</span>
                         </motion.button>
@@ -593,7 +593,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     {checked && (
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-semibold animate-classory-enter ${
-                          isCorrect ? 'text-[var(--teal-900)]' : 'text-[var(--red)]'
+                          isCorrect ? 'text-[var(--teal-ink)]' : 'text-[var(--red)]'
                         }`}
                       >
                         {isCorrect ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
@@ -619,7 +619,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setPyqMode(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-900)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to PYQs (MCQs / Writings)
@@ -648,20 +648,20 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setRevealedWritings((prev) => ({ ...prev, [w.id]: !prev[w.id] }))}
-                  className="classory-btn rounded-xl border border-[var(--grey-border)] bg-white px-4 py-1.5 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
+                  className="classory-btn rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-4 py-1.5 text-xs font-semibold hover:bg-[var(--grey-50)] cursor-pointer"
                 >
                   {revealedWritings[w.id] ? 'Hide marking guide' : 'Reveal marking guide'}
                 </button>
                 <Link
                   to={`/app/clay?topic=${encodeURIComponent(w.chapter)}`}
-                  className="text-xs font-semibold text-[var(--teal-900)] hover:underline"
+                  className="text-xs font-semibold text-[var(--teal-ink)] hover:underline"
                 >
                   Ask Clay for hints
                 </Link>
               </div>
               {revealedWritings[w.id] && (
-                <div className="rounded-xl bg-[var(--teal-50)] p-3.5 text-xs leading-relaxed text-[var(--ink)] animate-classory-enter">
-                  <strong className="text-[var(--teal-900)]">Model points:</strong> {w.answer}
+                <div className="rounded-xl bg-[var(--teal-surface)] p-3.5 text-xs leading-relaxed text-[var(--ink)] animate-classory-enter">
+                  <strong className="text-[var(--teal-ink)]">Model points:</strong> {w.answer}
                 </div>
               )}
             </div>
@@ -682,8 +682,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               onClick={() => openQuizSession(session.id)}
               className={`classory-card-interactive group w-full rounded-2xl border p-5 text-left cursor-pointer flex items-center justify-between gap-4 ${
                 session.isToday
-                  ? 'border-[var(--teal-900)] bg-white hover:bg-[var(--teal-50)]/40'
-                  : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
+                  ? 'border-[var(--teal-500)] bg-[var(--surface-card)] hover:bg-[var(--teal-surface)]/40'
+                  : 'border-[var(--grey-border)] bg-[var(--surface-card)] hover:bg-[var(--grey-50)]'
               }`}
             >
               <div>
@@ -694,12 +694,12 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {session.completed ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-900)] tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--teal-ink)] tabular-nums">
                     <CheckCircle2 className="h-4 w-4" />
                     {session.scoreLabel}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--grey-text)] group-hover:text-[var(--teal-900)]">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--grey-text)] group-hover:text-[var(--teal-ink)]">
                     Start <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 )}
@@ -772,7 +772,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     key={item.questionId}
                     className={`rounded-2xl border p-4 text-sm ${
                       item.isCorrect
-                        ? 'border-[var(--teal-500)]/30 bg-[var(--teal-50)]/50'
+                        ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)]'
                         : 'border-[var(--red)]/25 bg-[var(--red-50)]/60'
                     }`}
                   >
@@ -810,16 +810,16 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                           onClick={() => setQuizSelected((prev) => ({ ...prev, [quizStep]: optIdx }))}
                           className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition-colors cursor-pointer flex items-center gap-3 ${
                             selected
-                              ? 'border-[var(--teal-900)] bg-[var(--teal-50)] font-semibold text-[var(--teal-900)]'
-                              : 'border-[var(--grey-border)] bg-white hover:bg-[var(--grey-50)]'
+                              ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] font-semibold text-[var(--teal-ink)]'
+                              : 'border-[var(--grey-border)] bg-[var(--surface-elevated)] hover:bg-[var(--grey-50)]'
                           }`}
                         >
                           <span
                             className={`h-4 w-4 rounded-full border shrink-0 flex items-center justify-center ${
-                              selected ? 'border-[var(--teal-900)]' : 'border-[var(--grey-text)]/40'
+                              selected ? 'border-[var(--teal-ink)]' : 'border-[var(--grey-text)]/40'
                             }`}
                           >
-                            {selected && <span className="h-2.5 w-2.5 rounded-full bg-[var(--teal-900)]" />}
+                            {selected && <span className="h-2.5 w-2.5 rounded-full bg-[var(--teal-ink)]" />}
                           </span>
                           <span>{opt}</span>
                         </motion.button>
@@ -850,7 +850,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                         idx === quizStep
                           ? 'bg-[var(--teal-900)] text-white'
                           : typeof quizSelected[idx] === 'number'
-                          ? 'bg-[var(--teal-50)] text-[var(--teal-900)]'
+                          ? 'bg-[var(--teal-surface)] text-[var(--teal-ink)]'
                           : 'bg-[var(--grey-50)] text-[var(--grey-text)]'
                       }`}
                     >
@@ -928,7 +928,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       <td className="px-5 py-3 text-right">
                         {a.score} / {a.maxScore}
                       </td>
-                      <td className="px-5 py-3 text-right font-semibold text-[var(--teal-900)]">
+                      <td className="px-5 py-3 text-right font-semibold text-[var(--teal-ink)]">
                         {a.percentage}%
                       </td>
                       <td className="px-5 py-3 text-right text-xs text-[var(--grey-text)]">
@@ -942,7 +942,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                       <td className="px-5 py-3 text-right">
                         {q.score} / {q.total}
                       </td>
-                      <td className="px-5 py-3 text-right font-semibold text-[var(--teal-900)]">
+                      <td className="px-5 py-3 text-right font-semibold text-[var(--teal-ink)]">
                         {q.total > 0 ? Math.round((q.score / q.total) * 100) : 0}%
                       </td>
                       <td className="px-5 py-3 text-right text-xs text-[var(--grey-text)]">

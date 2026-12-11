@@ -1,0 +1,237 @@
+{
+  "id": "01a25e53-d9ca-77e5-9abf-77afaada2a6e",
+  "startedAt": "2026-12-10T05:01:22.115Z",
+  "endedAt": "2026-12-10T05:01:23.144Z",
+  "endpoint": "search",
+  "formState": {
+    "parseFile": null,
+    "parseFileMeta": null,
+    "urls": [],
+    "options": {
+      "onlyMainContent": true,
+      "parsePDF": true,
+      "excludeTags": [],
+      "includeTags": [],
+      "waitFor": "",
+      "timeout": "",
+      "maxAge": "2 days",
+      "ignoreSitemap": false,
+      "crawlEntireDomain": false,
+      "sitemap": "include",
+      "limit": "10",
+      "maxDepth": "",
+      "excludePaths": [],
+      "includePaths": [],
+      "includeSubdomains": false,
+      "search": "",
+      "scrapeContentFromSearchResults": true,
+      "timeBasedSearch": "",
+      "location": "",
+      "includeDomains": [],
+      "excludeDomains": [],
+      "prompt": ""
+    },
+    "formats": [],
+    "sources": [
+      "web"
+    ],
+    "categories": [],
+    "indexes": [
+      "exchange-tools"
+    ],
+    "jsonSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "company_name": {
+          "type": "string"
+        },
+        "company_description": {
+          "type": "string"
+        }
+      }
+    },
+    "jsonPrompt": "",
+    "questionPrompt": "",
+    "highlightsQuery": "",
+    "url": "https://classory.app/",
+    "endpoint": "search"
+  },
+  "status": "success",
+  "version": "tXi-mCHH6ZyAHyJYy-zx5",
+  "isPreview": false,
+  "teamId": "c7aadfe7-b052-4c30-a04a-098d187225f5",
+  "web": [
+    {
+      "url": "https://classory.app/",
+      "title": "Classory: Online Course Platform & LMS for India",
+      "description": "# Every educator deserves  world-class tools.\n## Your academy belongs to you.\n### Your domain. Your logo. Your login screen.\n[Start selling on your brand](https://classory.app/onboarding/) See a live academy\n\n## The most advanced toolkit for making learning enjoyable\n### One prompt, the style you choose\n#### Simulations & experiments\n![](https://classory.app/www/assets/logos/Clay-icon.png) Clay is integrated across courses, classrooms, exams and community — the same assistant, everywhere you teach.\n\n## Start small. Upgrade when you grow.\n### Enterprise\nSee everything in Enterprise [Contact sales](https://classory.app/contact)\n\n## Your academy. Your students. Your money.\n[Start free trial](https://classory.app/onboarding/?plan=free) [Sign in](https://classory.app/login/)",
+      "position": 1
+    },
+    {
+      "url": "https://classory.app/features/",
+      "title": "LMS Features: Courses, Exams, Video & AI - Classory",
+      "description": "Every tool to run a teaching business: courses, classrooms, exams, the Clay AI assistant, secure video, drive, learning paths, CodeLoop and billing.",
+      "position": 2
+    },
+    {
+      "url": "https://classory.app/schools/",
+      "title": "Classory for Schools | Daily Practice, Tests and Skills",
+      "description": "For principals and correspondents: practice after the bell, an AI tutor, tests in minutes, weekly progress and skill programs under your school's name.",
+      "position": 3
+    },
+    {
+      "url": "https://classory.app/about/",
+      "title": "About Classory - White-Label LMS Platform",
+      "description": "# We think every teacher deservestheir own platform— not someone else's marketplace.\n## Ready to start teaching?\n[Get started](https://classory.app/onboarding/)",
+      "position": 4
+    },
+    {
+      "url": "https://classory.app/features/classrooms/",
+      "title": "Online Classrooms for Teachers and Batches - Classory",
+      "description": "Run every batch in one online classroom: threaded discussions, shared materials, graded assignments and announcements, on your own branded domain.",
+      "position": 5
+    },
+    {
+      "url": "https://classory.app/institutions/",
+      "title": "Classory for Schools and Colleges: After the Lecture",
+      "description": "Classory for Schools · Daily practice and the Clay AI tutor · Tests in minutes, checked automatically · Weekly progress for every class.",
+      "position": 6
+    },
+    {
+      "url": "https://classory.app/onboarding/",
+      "title": "Get started — Classory",
+      "description": "Set up your branded Classory workspace in a few steps.",
+      "position": 7
+    },
+    {
+      "url": "https://classory.app/creators/",
+      "title": "Course Creators Selling Online with Classory",
+      "description": "Real creators and coaching institutes selling courses and running cohorts on Classory, each on their own branded domain with 0% commission.",
+      "position": 8
+    },
+    {
+      "url": "https://classory.app/features/paths/",
+      "title": "Learning Paths for Structured Courses | Classory",
+      "description": "Chain courses into a structured learning path with gated prerequisites and progress tracking, and let AI animate any concept into a narrated teaching board.",
+      "position": 9
+    },
+    {
+      "url": "https://classory.app/features/paths/",
+      "title": "Learning Paths for Structured Courses | Classory",
+      "description": "Chain courses into a structured learning path with gated prerequisites and progress tracking, and let AI animate any concept into a narrated teaching board.",
+      "position": 10
+    }
+  ],
+  "news": [],
+  "images": [],
+  "indexes": {
+    "exchange-tools": {
+      "results": [
+        {
+          "address": "android-api-reference/get_class",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "android-api-reference",
+          "creditsCost": 5,
+          "provider": "developer-android-com",
+          "similarity": 0.3781
+        },
+        {
+          "address": "android-api-reference/deprecated_classes",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "android-api-reference",
+          "creditsCost": 5,
+          "provider": "developer-android-com",
+          "similarity": 0.351
+        },
+        {
+          "address": "licenses/list_classifications",
+          "cohorts": [
+            "government",
+            "companies"
+          ],
+          "concept": "licenses",
+          "creditsCost": 5,
+          "provider": "azroc-my-site-com",
+          "similarity": 0.3469
+        },
+        {
+          "address": "courses/list_classes",
+          "cohorts": [
+            "government"
+          ],
+          "concept": "courses",
+          "creditsCost": 5,
+          "provider": "aps-ntut-edu-tw",
+          "similarity": 0.3466
+        },
+        {
+          "address": "app-icons/search_icons",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "app-icons",
+          "creditsCost": 5,
+          "provider": "iosicongallery-com",
+          "similarity": 0.3434
+        },
+        {
+          "address": "app-icons/list_icons",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "app-icons",
+          "creditsCost": 5,
+          "provider": "iosicongallery-com",
+          "similarity": 0.3433
+        },
+        {
+          "address": "video-game-gear/class_guide",
+          "cohorts": [
+            "entertainment"
+          ],
+          "concept": "video-game-gear",
+          "creditsCost": 5,
+          "provider": "zockify-com",
+          "similarity": 0.338
+        },
+        {
+          "address": "courses/list_class_courses",
+          "cohorts": [
+            "government"
+          ],
+          "concept": "courses",
+          "creditsCost": 5,
+          "provider": "aps-ntut-edu-tw",
+          "similarity": 0.3363
+        },
+        {
+          "address": "app-icons/list_app_icons",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "app-icons",
+          "creditsCost": 5,
+          "provider": "iosicongallery-com",
+          "similarity": 0.3345
+        },
+        {
+          "address": "android-api-reference/search_symbols",
+          "cohorts": [
+            "apps"
+          ],
+          "concept": "android-api-reference",
+          "creditsCost": 5,
+          "provider": "developer-android-com",
+          "similarity": 0.3318
+        }
+      ],
+      "latencyMs": 1339
+    }
+  },
+  "creditsUsed": 2
+}

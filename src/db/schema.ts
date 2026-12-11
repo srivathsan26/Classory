@@ -51,6 +51,12 @@ export const users = pgTable(
     linkedStudentId: text('linked_student_id'),
     emailVerified: boolean('email_verified').notNull().default(false),
     sessionVersion: integer('session_version').notNull().default(1),
+    bio: text('bio').notNull().default(''),
+    location: text('location').notNull().default(''),
+    designation: text('designation').notNull().default(''),
+    department: text('department').notNull().default(''),
+    subjectsTaughtJson: text('subjects_taught_json').notNull().default('[]'),
+    preferencesJson: text('preferences_json').notNull().default('{}'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [
@@ -168,12 +174,14 @@ export const gradingSubmissions = pgTable('grading_submissions', {
 
 export const demoLeads = pgTable('demo_leads', {
   id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().default(''),
   schoolName: text('school_name').notNull(),
   contactName: text('contact_name').notNull(),
   phone: text('phone').notNull(),
   email: text('email').notNull(),
   planInterest: text('plan_interest').notNull(),
   notes: text('notes').notNull().default(''),
+  status: text('status').notNull().default('new'),
   notificationTarget: text('notification_target').notNull(),
   notificationStatus: text('notification_status').notNull(),
   createdAt: text('created_at').notNull(),
@@ -214,6 +222,10 @@ export const courses = pgTable('courses', {
   category: text('category').notNull().default('curriculum'),
   description: text('description').notNull(),
   chaptersJson: text('chapters_json').notNull(),
+  visibility: text('visibility').notNull().default('school'),
+  language: text('language').notNull().default('English'),
+  instructorName: text('instructor_name').notNull().default(''),
+  published: boolean('published').notNull().default(true),
   createdBy: text('created_by').notNull(),
   createdAt: text('created_at').notNull(),
 });
@@ -235,8 +247,49 @@ export const learningPaths = pgTable('learning_paths', {
   description: text('description').notNull(),
   credentialTitle: text('credential_title').notNull(),
   courseIdsJson: text('course_ids_json').notNull(),
+  skillsJson: text('skills_json').notNull().default('[]'),
+  studyDurationDays: integer('study_duration_days').notNull().default(30),
+  pageDesign: text('page_design').notNull().default('soft'),
+  colorPreset: text('color_preset').notNull().default('teal'),
+  published: boolean('published').notNull().default(true),
   createdAt: text('created_at').notNull(),
 });
+
+export const plannerItems = pgTable(
+  'planner_items',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    userId: text('user_id').notNull(),
+    kind: text('kind').notNull().default('event'), // 'event' | 'task'
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    scheduledDate: text('scheduled_date').notNull(), // YYYY-MM-DD
+    startTime: text('start_time').notNull().default('09:00'),
+    endTime: text('end_time').notNull().default('10:00'),
+    sharedWithSchool: boolean('shared_with_school').notNull().default(false),
+    completed: boolean('completed').notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_planner_tenant_date').on(table.tenantId, table.scheduledDate)]
+);
+
+export const skillTopics = pgTable(
+  'skill_topics',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    title: text('title').notNull(),
+    subject: text('subject').notNull(),
+    classLabel: text('class_label').notNull(),
+    lessonsCount: integer('lessons_count').notNull().default(4),
+    active: boolean('active').notNull().default(true),
+    dailyChallengeDate: text('daily_challenge_date').notNull().default(''),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_skill_topics_tenant').on(table.tenantId)]
+);
 
 export const gamificationStats = pgTable('gamification_stats', {
   id: text('id').primaryKey(),

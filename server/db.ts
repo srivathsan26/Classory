@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../src/db/index.ts';
 import {
+  auditLogs,
   classroomPosts,
   clayMessages,
   courseProgress,
@@ -12,6 +13,7 @@ import {
   lessons,
   practiceCompletions,
   questions,
+  skillTopics,
   studentAlerts,
   tenants,
   tests,
@@ -31,6 +33,8 @@ import type {
   GradingReportData,
   LearningPathItem,
   LessonNote,
+  LearningPathColorPreset,
+  LearningPathPageDesign,
   ParentOverviewData,
   PlanTier,
   PracticeQuestion,
@@ -169,7 +173,20 @@ export async function getPrincipalOverview(
   range: 'week' | 'month'
 ): Promise<PrincipalOverviewData> {
   try {
-    const [tenant, tenantStudents, tenantTests, attempts, practices, alerts] = await Promise.all([
+    const [
+      tenant,
+      tenantStudents,
+      tenantTests,
+      attempts,
+      practices,
+      alerts,
+      tenantQuestions,
+      tenantCourses,
+      tenantPosts,
+      tenantPaths,
+      tenantSkillTopics,
+      recentAudits,
+    ] = await Promise.all([
       getTenantById(tenantId),
       db
         .select()
@@ -179,6 +196,17 @@ export async function getPrincipalOverview(
       db.select().from(examAttempts).where(eq(examAttempts.tenantId, tenantId)),
       db.select().from(practiceCompletions).where(eq(practiceCompletions.tenantId, tenantId)),
       db.select().from(studentAlerts).where(eq(studentAlerts.tenantId, tenantId)),
+      db.select({ id: questions.id }).from(questions).where(eq(questions.tenantId, tenantId)),
+      db.select({ id: courses.id, published: courses.published }).from(courses).where(eq(courses.tenantId, tenantId)),
+      db.select({ subject: classroomPosts.subject }).from(classroomPosts).where(eq(classroomPosts.tenantId, tenantId)),
+      db.select({ id: learningPaths.id }).from(learningPaths).where(eq(learningPaths.tenantId, tenantId)),
+      db.select({ id: skillTopics.id }).from(skillTopics).where(eq(skillTopics.tenantId, tenantId)),
+      db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.tenantId, tenantId))
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(5),
     ]);
 
     const cutoffMs = Date.now() - (range === 'month' ? 30 : 7) * 24 * 60 * 60 * 1000;
@@ -301,6 +329,20 @@ export async function getPrincipalOverview(
       }
     }
 
+    const distinctSubjects = new Set(tenantPosts.map((p) => p.subject).filter(Boolean));
+    const recentAuditLogs = recentAudits.map((row) => ({
+      id: row.id,
+      tenantId: row.tenantId,
+      actorId: row.actorId,
+      actorName: row.actorName,
+      actorRole: row.actorRole as UserRole,
+      action: row.action,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      details: JSON.parse(row.detailsJson || '{}') as Record<string, unknown>,
+      createdAt: row.createdAt,
+    }));
+
     return {
       range,
       kpis: {
@@ -312,6 +354,21 @@ export async function getPrincipalOverview(
       flaggedToday,
       classRows,
       branches,
+      instituteCounts: {
+        questions: tenantQuestions.length,
+        exams: tenantTests.length,
+        courses: tenantCourses.length,
+        classrooms: Math.max(4, distinctSubjects.size),
+        learningPaths: tenantPaths.length,
+        skillTopics: tenantSkillTopics.length,
+      },
+      checklist: {
+        logoAdded: Boolean(tenant?.logoUrl?.trim()),
+        coursePublished: tenantCourses.some((c) => c.published !== false),
+        learnerAdded: studentCount > 0,
+        customDomainSet: Boolean(tenant?.subdomain && !tenant.subdomain.startsWith('school-')),
+      },
+      recentAuditLogs,
     };
   } catch (error) {
     console.error('Database query failed in getPrincipalOverview:', error);
@@ -432,6 +489,7 @@ function parseExamSettings(
         negativeMarkFraction: typeof parsed.negativeMarkFraction === 'number' ? parsed.negativeMarkFraction : 0,
         antiCheatEnabled: parsed.antiCheatEnabled !== false,
         tabSwitchLimit: Number(parsed.tabSwitchLimit) || 3,
+        instructions: String(parsed.instructions ?? ''),
         sections: Array.isArray(parsed.sections) ? parsed.sections : [],
       };
     } catch {
@@ -446,6 +504,7 @@ function parseExamSettings(
     negativeMarkFraction: 0,
     antiCheatEnabled: true,
     tabSwitchLimit: 3,
+    instructions: '',
     sections: [
       {
         id: 'sec_default',
@@ -717,6 +776,14 @@ export async function getCoursesForTenantUser(tenantId: string, userId: string):
         progressPercent,
         certificateIssuedAt: prog?.certificateIssuedAt ?? null,
         createdBy: row.createdBy,
+        visibility: (row.visibility === 'public' || row.visibility === 'draft' ? row.visibility : 'school') as
+          | 'school'
+          | 'public'
+          | 'draft',
+        language: row.language || 'English',
+        instructorName: row.instructorName || row.createdBy,
+        published: row.published !== false,
+        createdAt: row.createdAt,
       };
     });
   } catch (error) {
@@ -738,6 +805,7 @@ export async function getLearningPathsForTenantUser(
 
     return paths.map((row) => {
       const courseIds = JSON.parse(row.courseIdsJson || '[]') as string[];
+      const skills = JSON.parse(row.skillsJson || '[]') as string[];
       const mapped = courseIds.map((cid) => {
         const c = courseMap.get(cid);
         return {
@@ -758,6 +826,16 @@ export async function getLearningPathsForTenantUser(
         courses: mapped,
         progressPercent,
         earned: mapped.length > 0 && completedCount === mapped.length,
+        skills,
+        studyDurationDays: Number(row.studyDurationDays ?? 30),
+        pageDesign: (['soft', 'outlined', 'solid', 'minimal', 'elevated'].includes(row.pageDesign)
+          ? row.pageDesign
+          : 'soft') as LearningPathPageDesign,
+        colorPreset: (['teal', 'emerald', 'blue', 'amber', 'rose', 'slate'].includes(row.colorPreset)
+          ? row.colorPreset
+          : 'teal') as LearningPathColorPreset,
+        published: row.published !== false,
+        createdAt: row.createdAt,
       };
     });
   } catch (error) {
