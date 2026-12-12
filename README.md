@@ -10,10 +10,28 @@
 
 ## Local Development & Verification
 
+### Local PostgreSQL
+
+The app and Drizzle use the same local PostgreSQL credentials by default. Start PostgreSQL 16 in a persistent Docker volume, then copy `.env.example` to `.env`:
+
+```bash
+docker compose up -d postgres
+cp .env.example .env
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`. The default connection is `postgresql://postgres:postgres@127.0.0.1:5432/classory`; `DATABASE_URL` takes precedence over `SQL_HOST`, `SQL_PORT`, `SQL_USER`, `SQL_PASSWORD`, and `SQL_DB_NAME`. Set `DATABASE_URL` to an empty value in `.env` to use those individual settings. The seed command reports existing record counts and can optionally import a legacy SQLite file; it does not create demo schools or accounts.
+
+Convenience commands: `npm run db:push`, `npm run db:studio`, and `npm run db:seed`.
+
+To stop PostgreSQL while preserving its data, run `docker compose stop postgres`. To remove the local database and its persistent volume, run `docker compose down -v`.
+
+### Local Application
+
 ```bash
 npm install
-npx drizzle-kit push --config=src/db/drizzle.config.ts
-npm run db:seed
 npm run dev
 ```
 

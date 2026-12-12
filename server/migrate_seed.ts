@@ -485,7 +485,7 @@ export function resetSeedCheckForTest(): void {
 
 /**
  * Optional one-time migration helper: copies any extra rows from an existing legacy SQLite database
- * (passed via --from-sqlite=/path/to/classory.sqlite or LEGACY_SQLITE_PATH) into Cloud SQL PostgreSQL.
+ * (passed via --from-sqlite=/path/to/classory.sqlite or LEGACY_SQLITE_PATH) into PostgreSQL.
  */
 async function migrateFromLegacySqliteIfRequested(): Promise<number> {
   const arg = process.argv.find((a) => a.startsWith('--from-sqlite='));
@@ -597,7 +597,7 @@ if (isDirectRun) {
       const userCountRes = await db.select({ total: count() }).from(users);
       const courseCountRes = await db.select({ total: count() }).from(courses);
       console.log(
-        `Classory Cloud SQL check complete: ${tenantCountRes[0]?.total ?? 0} tenants, ${userCountRes[0]?.total ?? 0} users, ${courseCountRes[0]?.total ?? 0} courses.` +
+        `Classory PostgreSQL check complete: ${tenantCountRes[0]?.total ?? 0} tenants, ${userCountRes[0]?.total ?? 0} users, ${courseCountRes[0]?.total ?? 0} courses.` +
           (extraMigrated > 0 ? ` Migrated ${extraMigrated} extra legacy SQLite records.` : '')
       );
       await pool.end();

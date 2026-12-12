@@ -3,24 +3,17 @@ import * as dotenv from 'dotenv';
 
 dotenv.config();
 
-const sqlHost = process.env.SQL_HOST;
-const sqlDbName = process.env.SQL_DB_NAME;
-// Separate migration credentials from least-privilege runtime SQL_USER/SQL_PASSWORD
-const user = process.env.SQL_MIGRATE_USER || process.env.SQL_ADMIN_USER || process.env.SQL_USER;
-const password = process.env.SQL_MIGRATE_PASSWORD || process.env.SQL_ADMIN_PASSWORD || process.env.SQL_PASSWORD;
-
-if (!sqlHost) {
-  throw new Error('SQL_HOST must be set in environment variables.');
-}
-if (!sqlDbName) {
-  throw new Error('SQL_DB_NAME must be set in environment variables.');
-}
-if (!user) {
-  throw new Error('SQL_MIGRATE_USER or SQL_ADMIN_USER must be set in environment variables.');
-}
-if (!password) {
-  throw new Error('SQL_MIGRATE_PASSWORD or SQL_ADMIN_PASSWORD must be set in environment variables.');
-}
+const databaseUrl = process.env.DATABASE_URL?.trim();
+const parsedUrl = databaseUrl ? new URL(databaseUrl) : undefined;
+const sqlHost = parsedUrl?.hostname || process.env.SQL_HOST || '127.0.0.1';
+const sqlPort = Number(parsedUrl?.port || process.env.SQL_PORT) || 5432;
+const sqlDbName = decodeURIComponent(parsedUrl?.pathname.replace(/^\//, '') || '') || process.env.SQL_DB_NAME || 'classory';
+// Separate migration credentials remain available for production. Local setups can use
+// DATABASE_URL or SQL_USER/SQL_PASSWORD directly without configuring migration-only secrets.
+const user = process.env.SQL_MIGRATE_USER || process.env.SQL_ADMIN_USER ||
+  (parsedUrl ? decodeURIComponent(parsedUrl.username) : '') || process.env.SQL_USER || 'postgres';
+const password = process.env.SQL_MIGRATE_PASSWORD || process.env.SQL_ADMIN_PASSWORD ||
+  (parsedUrl ? decodeURIComponent(parsedUrl.password) : '') || process.env.SQL_PASSWORD || 'postgres';
 
 export default defineConfig({
   schema: './src/db/schema.ts',
@@ -29,6 +22,7 @@ export default defineConfig({
   schemaFilter: ['public'],
   dbCredentials: {
     host: sqlHost,
+    port: sqlPort,
     user,
     password,
     database: sqlDbName,
