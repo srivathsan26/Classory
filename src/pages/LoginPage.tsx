@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark, ClassoryLogo } from '../components/BrandMark';
+import { SplitLogin } from '../components/SplitLogin';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -59,9 +60,9 @@ export const LoginPage: React.FC = () => {
   // Default to full School Registration onboarding unless visiting a resolved single-school domain (?school= or custom host)
   const [mode, setMode] = useState<AuthMode>(() => {
     const q = new URLSearchParams(location.search);
-    if (q.get('mode') === 'login') return 'login';
-    if (q.get('school')) return 'login';
-    return schoolContext ? 'login' : 'register-school';
+    if (q.get('mode') === 'register-school' || location.pathname === '/register-school') return 'register-school';
+    if (q.get('mode') === 'signup' || location.pathname === '/signup') return 'signup';
+    return 'login';
   });
 
   // School registration fields (shown first on root onboarding)
@@ -365,6 +366,68 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  if (mode === 'login') {
+    return (
+      <SplitLogin
+        schoolContext={schoolContext}
+        identifier={identifier}
+        password={password}
+        manualSchoolDomain={manualSchoolDomain}
+        busy={busy}
+        error={error}
+        statusMsg={statusMsg}
+        onIdentifierChange={setIdentifier}
+        onPasswordChange={setPassword}
+        onManualSchoolDomainChange={setManualSchoolDomain}
+        onSubmit={handleLogin}
+        onGoogle={handleGoogleLogin}
+        onForgot={() => {
+          setMode('forgot');
+          setError('');
+        }}
+        onSignUp={() => {
+          setMode('signup');
+          setError('');
+        }}
+        onRegisterSchool={() => {
+          setMode('register-school');
+          setError('');
+        }}
+        footerSlot={
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={() => setShowVerifyBox((v) => !v)}
+              className="text-xs font-medium text-slate-500 hover:text-[#4AA494] cursor-pointer"
+            >
+              Have an email verification token?
+            </button>
+            {showVerifyBox && (
+              <form onSubmit={handleVerifyEmailToken} className="mt-3 flex gap-2">
+                <input
+                  id="verify-token-input"
+                  type="text"
+                  required
+                  value={verifyTokenInput}
+                  onChange={(e) => setVerifyTokenInput(e.target.value)}
+                  placeholder="Paste verification token"
+                  className="min-w-0 flex-1 rounded-full border border-slate-200 px-3.5 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded-full bg-[#4AA494] px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                >
+                  Verify
+                </button>
+              </form>
+            )}
+          </div>
+        }
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink)] flex flex-col">
       <header className="border-b border-[var(--grey-border)] bg-[var(--surface-card)]">
@@ -374,12 +437,12 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setMode(mode === 'login' ? 'register-school' : 'login');
+                setMode('login');
                 setError('');
               }}
               className="hover:text-[var(--teal-ink)] whitespace-nowrap cursor-pointer"
             >
-              {mode === 'login' ? 'Register a new school' : 'Sign in to school'}
+              Sign in to school
             </button>
             <button
               type="button"
@@ -563,7 +626,7 @@ export const LoginPage: React.FC = () => {
                   setError('');
                 }}
                 className={`flex-1 rounded-lg py-2 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === 'login' ? 'bg-[var(--surface-card)] text-[var(--ink)] shadow-sm' : 'text-[var(--grey-text)]'
+                  'text-[var(--grey-text)]'
                 }`}
               >
                 Sign in
@@ -942,172 +1005,6 @@ export const LoginPage: React.FC = () => {
             )}
 
             {/* Mode 2: Sign in (scoped to current school host/param OR user email/optional school domain) */}
-            {mode === 'login' && (
-              <div className="mt-6 space-y-5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleGoogleLogin}
-                  className="classory-btn w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-4 py-3 text-sm font-semibold text-[var(--ink)] shadow-sm hover:bg-[var(--grey-50)] disabled:opacity-60 cursor-pointer"
-                >
-                  <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                    />
-                  </svg>
-                  <span>{busy ? 'Signing in…' : 'Continue with Google'}</span>
-                </button>
-
-                <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--grey-text)]">
-                  <div className="h-px flex-1 bg-[var(--grey-border)]" />
-                  <span>or use school credentials</span>
-                  <div className="h-px flex-1 bg-[var(--grey-border)]" />
-                </div>
-
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div>
-                    <h2 className="text-lg font-bold">
-                      Sign in to {schoolContext ? schoolContext.shortName : 'your school'}
-                    </h2>
-                    <p className="text-xs text-[var(--grey-text)] mt-1">
-                      Enter the school email address or phone number issued by your school.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label htmlFor="login-identifier" className="block text-xs font-semibold mb-1">
-                      Email or phone number
-                    </label>
-                    <input
-                      id="login-identifier"
-                      type="text"
-                      required
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="name@yourschool.edu or +91 98421 00000"
-                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label htmlFor="login-password" className="block text-xs font-semibold">
-                        Password
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMode('forgot');
-                          setError('');
-                        }}
-                        className="text-[11px] font-semibold text-[var(--teal-ink)] hover:underline cursor-pointer"
-                      >
-                        Forgot password?
-                      </button>
-                    </div>
-                    <input
-                      id="login-password"
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
-                    />
-                  </div>
-
-                  {!schoolContext && (
-                    <div>
-                      {!showDomainInput ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowDomainInput(true)}
-                          className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-ink)] cursor-pointer"
-                        >
-                          Specify school web address (optional)
-                        </button>
-                      ) : (
-                        <div>
-                          <label htmlFor="login-school-domain" className="block text-xs font-semibold mb-1">
-                            School web address
-                          </label>
-                          <input
-                            id="login-school-domain"
-                            type="text"
-                            value={manualSchoolDomain}
-                            onChange={(e) => setManualSchoolDomain(e.target.value)}
-                            placeholder="greenvalley.classory.app"
-                            className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm focus:border-[var(--teal-900)] focus:outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="classory-btn w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--teal-900)] py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 cursor-pointer"
-                  >
-                    <Lock className="h-4 w-4" />
-                    {busy ? 'Signing in…' : 'Sign in to school campus'}
-                  </button>
-
-                  <div className="pt-1 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setShowVerifyBox((v) => !v)}
-                      className="text-xs font-semibold text-[var(--grey-text)] hover:text-[var(--teal-ink)] cursor-pointer"
-                    >
-                      Have an email verification token?
-                    </button>
-                  </div>
-                </form>
-
-                {showVerifyBox && (
-                  <form
-                    onSubmit={handleVerifyEmailToken}
-                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)] p-4 space-y-3"
-                  >
-                    <label htmlFor="verify-token-input" className="block text-xs font-semibold">
-                      Verify email address with token
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="verify-token-input"
-                        type="text"
-                        required
-                        value={verifyTokenInput}
-                        onChange={(e) => setVerifyTokenInput(e.target.value)}
-                        placeholder="Paste verification token"
-                        className="flex-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-                      >
-                        Verify
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            )}
-
             {/* Mode 3: Join existing school */}
             {mode === 'signup' && (
               <form onSubmit={handleSignup} className="mt-6 space-y-4">

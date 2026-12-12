@@ -102,6 +102,7 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<LoginPage />} />
+            <Route path="/register-school" element={<LoginPage />} />
             <Route
               path="/app"
               element={
