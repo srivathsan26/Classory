@@ -28,7 +28,6 @@ import { QuestionBankPage } from './pages/QuestionBankPage';
 import { SkillTestPage } from './pages/SkillTestPage';
 import { StudentHomePage } from './pages/StudentHomePage';
 import { TeacherExamsPage } from './pages/TeacherExamsPage';
-import { LandingPage } from './pages/LandingPage';
 import type { UserRole } from './shared/types';
 
 const CampusLoadingScreen: React.FC = () => (
@@ -99,7 +98,7 @@ export default function App() {
         <AuthProvider>
           <BrowserRouter>
           <Routes>
-            <Route path="/" element={<LandingPage />} />
+            <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<LoginPage />} />
             <Route path="/register-school" element={<LoginPage />} />
