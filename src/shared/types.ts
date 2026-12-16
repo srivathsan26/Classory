@@ -40,6 +40,7 @@ export interface UserProfile {
   streakDays: number;
   linkedStudentId?: string;
   emailVerified?: boolean;
+  assignedClasses?: string[];
 }
 
 export interface PracticeQuestion {
@@ -234,12 +235,47 @@ export interface LessonNote {
   updatedAt: string;
 }
 
+export type MonkAiMode =
+  | 'assignment_work'
+  | 'daily_quiz'
+  | 'chat'
+  | 'question_paper'
+  | 'quiz'
+  | 'teaching_material';
+
 export interface ClayMessage {
   id: string;
-  role: 'student' | 'clay';
+  role: 'student' | 'clay' | 'user' | 'monk';
   text: string;
   sourceLesson?: string;
+  mode?: MonkAiMode;
+  driveFileIds?: string[];
   createdAt: string;
+}
+
+export type MonkMessage = ClayMessage;
+
+export interface MonkQuestionDraftItem {
+  type: QuestionType;
+  prompt: string;
+  options: string[];
+  correctAnswer: string;
+  explanation: string;
+  difficulty: DifficultyLevel;
+}
+
+export interface MonkQuestionPaperDraft {
+  title: string;
+  subject: string;
+  classLabel: string;
+  totalMarks: number;
+  durationMinutes: number;
+  instructions: string;
+  sections: Array<{
+    title: string;
+    marksPerQuestion: number;
+    questions: MonkQuestionDraftItem[];
+  }>;
 }
 
 export interface ClassroomPost {
@@ -655,4 +691,94 @@ export interface AppNotificationItem {
   href: string;
 }
 
+export interface TimetableEntry {
+  id: string;
+  tenantId: string;
+  userId: string;
+  classLabel: string;
+  weekday: string;
+  periodNumber: number;
+  startTime: string;
+  endTime: string;
+  subject: string;
+  teacherName: string;
+  room: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
+export interface TutoringSession {
+  id: string;
+  tenantId: string;
+  studentId: string;
+  studentName: string;
+  teacherId: string;
+  teacherName: string;
+  classLabel: string;
+  subject: string;
+  topic: string;
+  scheduledFor: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  notes: string;
+  aiStudyPlan: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClassroomSectionRecord {
+  id: string;
+  tenantId: string;
+  gradeLabel: string;
+  sectionLabel: string;
+  classLabel: string;
+  subjectFocus: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface StudentAnalyticsData {
+  studentName: string;
+  classLabel: string;
+  streakDays: number;
+  summary: {
+    avgExamPercent: number;
+    examsCompleted: number;
+    practiceSessions: number;
+    avgPracticePercent: number;
+    coursesCompleted: number;
+    avgCourseProgress: number;
+  };
+  recentExamAttempts: ExamAttemptSummary[];
+  practiceHistory: Array<{
+    id: string;
+    practiceDate: string;
+    chapter: string;
+    score: number;
+    total: number;
+    percentage: number;
+  }>;
+  courseProgress: Array<{
+    courseId: string;
+    title: string;
+    subject: string;
+    progressPercent: number;
+    completedChapters: number;
+    totalChapters: number;
+    certificateIssuedAt: string | null;
+  }>;
+}
+
+export interface TeacherDashboardData {
+  teacherName: string;
+  assignedClasses: string[];
+  stats: {
+    sectionsCount: number;
+    publishedExamsCount: number;
+    earlyWarningCount: number;
+    pendingTutoringCount: number;
+  };
+  upcomingTests: GeneratedTest[];
+  earlyWarningStudents: DeepAnalyticsData['earlyWarningList'];
+  tutoringSessions: TutoringSession[];
+  recentPosts: ClassroomPost[];
+}

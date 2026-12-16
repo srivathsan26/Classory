@@ -124,20 +124,47 @@
   transform: translateY(0) scale(0.992);
 }
 
+button,
 .classory-btn {
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 140ms ease,
-    border-color 140ms ease,
-    opacity 140ms ease,
-    box-shadow 140ms ease;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease,
+    box-shadow 150ms ease;
 }
 
+button:hover:not(:disabled),
 .classory-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-1.5px);
 }
 
+button:active:not(:disabled),
 .classory-btn:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(0.985);
+}
+
+.classory-nav-rise {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 180ms ease;
+}
+
+.classory-nav-rise:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 18px -10px rgba(26, 101, 96, 0.28);
+}
+
+.classory-nav-rise:active {
+  transform: translateY(-1px) scale(0.985);
+}
+
+button:focus-visible,
+.classory-btn:focus-visible,
+.classory-card-interactive:focus-visible {
+  outline: 2px solid var(--teal-500);
+  outline-offset: 2px;
 }
 
 @keyframes classoryFadeSlideUp {

@@ -4,6 +4,7 @@ import {
   buildSubjectQuizTimeline,
   buildTodayTasks,
   categorizeMaterialShelf,
+  filterSubjectExamAttempts,
   formatShortDayMonth,
   getSubjectDescriptor,
   MATERIAL_SHELVES,
@@ -86,3 +87,29 @@ test('buildTodayTasks mirrors completion status from daily quiz', () => {
   });
   assert.equal(done[0].done, true);
 });
+
+test('filterSubjectExamAttempts safely handles undefined examAttempts and missing sectionScores', () => {
+  assert.deepEqual(filterSubjectExamAttempts(undefined, 'physics'), []);
+  assert.deepEqual(filterSubjectExamAttempts(null, 'physics'), []);
+
+  const mixed = [
+    { id: 'a1', testTitle: 'Midterm Physics Unit 1', sectionScores: undefined },
+    { id: 'a2', testTitle: 'Term 1 Mixed Assessment', sectionScores: null },
+    {
+      id: 'a3',
+      testTitle: 'Combined Science Exam',
+      sectionScores: [null, { sectionTitle: 'Physics Mechanics' }, { sectionTitle: 'Chemistry' }],
+    },
+    null,
+  ];
+
+  const physicsMatches = filterSubjectExamAttempts(mixed, 'physics');
+  assert.deepEqual(
+    physicsMatches.map((m) => m?.id),
+    ['a1', 'a3']
+  );
+
+  const mathsMatches = filterSubjectExamAttempts(mixed, 'maths');
+  assert.deepEqual(mathsMatches, []);
+});
+

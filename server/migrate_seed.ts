@@ -5,6 +5,7 @@ import { count } from 'drizzle-orm';
 import { db, pool } from '../src/db/index.ts';
 import {
   classroomPosts,
+  classroomSections,
   codingProblems,
   courses,
   driveFiles,
@@ -15,6 +16,7 @@ import {
   skillTopics,
   tenants,
   tests,
+  timetableEntries,
   users,
 } from '../src/db/schema.ts';
 import { putTenantObject } from './storage.ts';
@@ -389,6 +391,83 @@ export async function seedStarterWorkspaceForSchool(params: {
       createdAt: now,
     })
     .onConflictDoNothing();
+
+  await db
+    .insert(classroomSections)
+    .values([
+      {
+        id: `csec_10a_${suffix}`,
+        tenantId: params.tenantId,
+        gradeLabel: 'Grade 10',
+        sectionLabel: 'Section A',
+        classLabel: 'Class 10A',
+        subjectFocus: 'Science & Maths',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+      {
+        id: `csec_11a_${suffix}`,
+        tenantId: params.tenantId,
+        gradeLabel: 'Grade 11',
+        sectionLabel: 'Section A',
+        classLabel: 'Class 11A',
+        subjectFocus: 'Physics, Chemistry & CS',
+        createdBy: params.adminName,
+        createdAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(timetableEntries)
+    .values([
+      {
+        id: `tt_mon_1_${suffix}`,
+        tenantId: params.tenantId,
+        userId: 'school',
+        classLabel: 'Class 10A',
+        weekday: 'Monday',
+        periodNumber: 1,
+        startTime: '08:30',
+        endTime: '09:15',
+        subject: 'Physics',
+        teacherName: params.adminName,
+        room: 'Lab 2',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: `tt_tue_1_${suffix}`,
+        tenantId: params.tenantId,
+        userId: 'school',
+        classLabel: 'Class 10A',
+        weekday: 'Tuesday',
+        periodNumber: 1,
+        startTime: '08:30',
+        endTime: '09:15',
+        subject: 'Chemistry',
+        teacherName: params.adminName,
+        room: 'Room 104',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: `tt_wed_2_${suffix}`,
+        tenantId: params.tenantId,
+        userId: 'school',
+        classLabel: 'Class 10A',
+        weekday: 'Wednesday',
+        periodNumber: 2,
+        startTime: '09:20',
+        endTime: '10:05',
+        subject: 'Maths',
+        teacherName: params.adminName,
+        room: 'Room 102',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+    .onConflictDoNothing();
 }
 
 const PHASE2_DDL_STATEMENTS = [
@@ -437,6 +516,52 @@ const PHASE2_DDL_STATEMENTS = [
     created_at text NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_skill_topics_tenant ON skill_topics (tenant_id)`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS assigned_classes_json text NOT NULL DEFAULT '[]'`,
+  `CREATE TABLE IF NOT EXISTS timetable_entries (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    user_id text NOT NULL,
+    class_label text NOT NULL DEFAULT '',
+    weekday text NOT NULL,
+    period_number integer NOT NULL,
+    start_time text NOT NULL,
+    end_time text NOT NULL,
+    subject text NOT NULL,
+    teacher_name text NOT NULL DEFAULT '',
+    room text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_timetable_tenant_user ON timetable_entries (tenant_id, user_id)`,
+  `CREATE TABLE IF NOT EXISTS tutoring_sessions (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    student_id text NOT NULL,
+    student_name text NOT NULL,
+    teacher_id text NOT NULL,
+    teacher_name text NOT NULL,
+    class_label text NOT NULL DEFAULT '',
+    subject text NOT NULL,
+    topic text NOT NULL,
+    scheduled_for text NOT NULL,
+    status text NOT NULL DEFAULT 'scheduled',
+    notes text NOT NULL DEFAULT '',
+    ai_study_plan text NOT NULL DEFAULT '',
+    created_at text NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tutoring_tenant_status ON tutoring_sessions (tenant_id, status)`,
+  `CREATE TABLE IF NOT EXISTS classroom_sections (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    grade_label text NOT NULL,
+    section_label text NOT NULL,
+    class_label text NOT NULL,
+    subject_focus text NOT NULL DEFAULT 'All Subjects',
+    created_by text NOT NULL,
+    created_at text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_classroom_sections_tenant ON classroom_sections (tenant_id)`,
 ];
 
 export async function ensurePhase2Schema(): Promise<void> {
@@ -444,17 +569,21 @@ export async function ensurePhase2Schema(): Promise<void> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('users', 'courses', 'learning_paths', 'demo_leads', 'planner_items', 'skill_topics')`
+       AND table_name IN ('users', 'courses', 'learning_paths', 'demo_leads', 'planner_items', 'skill_topics', 'timetable_entries', 'tutoring_sessions', 'classroom_sections')`
   );
   const colSet = new Set(existingCols.rows.map((r) => `${r.table_name}.${r.column_name}`));
   const required = [
     'users.bio',
     'users.preferences_json',
+    'users.assigned_classes_json',
     'courses.visibility',
     'learning_paths.page_design',
     'demo_leads.tenant_id',
     'planner_items.id',
     'skill_topics.id',
+    'timetable_entries.id',
+    'tutoring_sessions.id',
+    'classroom_sections.id',
   ];
   if (required.every((key) => colSet.has(key))) {
     return;

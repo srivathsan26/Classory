@@ -1,30 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
   ArrowLeft,
-  Atom,
+  Bell,
   BookOpen,
-  Compass,
-  Dna,
   FilePlus2,
-  FlaskConical,
-  GraduationCap,
-  Info,
-  Layers,
+  MessageSquarePlus,
+  Pencil,
   Plus,
-  Sparkles,
-  Upload,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { SubjectWorkspace } from '../components/SubjectWorkspace';
 import { getSubjectDescriptor, SUBJECT_CATALOG } from '../shared/classroomWorkspace';
-import type { PyqQuestionLike, SubjectKey } from '../shared/classroomWorkspace';
+import { parseGradeAndSection } from '../shared/workspaceRoles';
+import type { PyqQuestionLike } from '../shared/classroomWorkspace';
+import type { ClassroomSectionCard } from '../shared/workspaceRoles';
 import type {
   ClassroomPost,
-  CsvImportSummary,
   ExamAttemptSummary,
   LessonNote,
   PracticeQuestion,
@@ -33,6 +28,7 @@ import type {
 } from '../shared/types';
 
 interface ClassroomsApiPayload {
+  sections?: ClassroomSectionCard[];
   posts: ClassroomPost[];
   lessons: LessonNote[];
   pyqQuestions?: PyqQuestionLike[];
@@ -46,12 +42,15 @@ interface HomePracticeSeed {
 }
 
 export const ClassroomsPage: React.FC = () => {
-  const { user, tenant, apiFetch } = useAuth();
+  const { user, apiFetch } = useAuth();
   const { subjectKey } = useParams<{ subjectKey?: string }>();
-  const navigate = useNavigate();
   const activeSubject = getSubjectDescriptor(subjectKey);
 
+  const isStaff = user?.role === 'teacher' || user?.role === 'principal' || user?.role === 'correspondent';
+
   const [activeTab, setActiveTab] = useState<'all' | 'mine'>('all');
+  const [sections, setSections] = useState<ClassroomSectionCard[]>([]);
+  const [selectedSectionId, setSelectedSectionId] = useState<string>('');
   const [posts, setPosts] = useState<ClassroomPost[]>([]);
   const [lessons, setLessons] = useState<LessonNote[]>([]);
   const [pyqQuestions, setPyqQuestions] = useState<PyqQuestionLike[]>([]);
@@ -61,23 +60,32 @@ export const ClassroomsPage: React.FC = () => {
     chapterTitle: 'Chemical reactions',
     questions: [],
   });
-
   const [students, setStudents] = useState<UserProfile[]>([]);
 
-  // Modal: New Classroom
-  const [showCreateClassroom, setShowCreateClassroom] = useState(false);
-  const [newClassroomName, setNewClassroomName] = useState('');
-  const [newClassroomSubject, setNewClassroomSubject] = useState<SubjectKey>('physics');
-  const [newClassroomGrade, setNewClassroomGrade] = useState('Class 11');
+  // Modal: Add Grade & Section
+  const [showAddSection, setShowAddSection] = useState(false);
+  const [newGradeLabel, setNewGradeLabel] = useState('Grade 10');
+  const [newSectionLabel, setNewSectionLabel] = useState('Section B');
+  const [newSubjectFocus, setNewSubjectFocus] = useState('Science & Maths');
+  const [savingSection, setSavingSection] = useState(false);
+  const [sectionError, setSectionError] = useState('');
 
-  // Modal: New Post / Note
+  // Section Post Composer
+  const [showPostForm, setShowPostForm] = useState(false);
+  const [postKind, setPostKind] = useState<'announcement' | 'assignment' | 'doubt'>(
+    isStaff ? 'announcement' : 'doubt'
+  );
+  const [postSubject, setPostSubject] = useState('Science');
+  const [postTitle, setPostTitle] = useState('');
+  const [postBody, setPostBody] = useState('');
+  const [savingPost, setSavingPost] = useState(false);
+
+  // Modal: New Lesson Note
   const [showLessonForm, setShowLessonForm] = useState(false);
   const [lessonSubject, setLessonSubject] = useState('Physics');
   const [lessonChapter, setLessonChapter] = useState('Motion under Gravity');
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonContent, setLessonContent] = useState('');
-
-  const isStaff = user?.role === 'teacher' || user?.role === 'principal' || user?.role === 'correspondent';
 
   const loadData = async () => {
     const [res, homeRes] = await Promise.all([
@@ -87,6 +95,11 @@ export const ClassroomsPage: React.FC = () => {
         questions: [],
       })),
     ]);
+    const nextSections = res.sections ?? [];
+    setSections(nextSections);
+    if (!selectedSectionId && nextSections.length > 0) {
+      setSelectedSectionId(nextSections[0].id);
+    }
     setPosts(res.posts ?? []);
     setLessons(res.lessons ?? []);
     setPyqQuestions(res.pyqQuestions ?? []);
@@ -131,20 +144,93 @@ export const ClassroomsPage: React.FC = () => {
     }
   };
 
-  const handleCreateClassroomSubmit = (e: React.FormEvent) => {
+  const handleAddSectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setShowCreateClassroom(false);
-    navigate(`/app/classrooms/${newClassroomSubject}`);
+    if (!newGradeLabel.trim() || !newSectionLabel.trim()) return;
+    setSavingSection(true);
+    setSectionError('');
+    try {
+      const res = await apiFetch<{ id: string; sections: ClassroomSectionCard[] }>('/api/classrooms/sections', {
+        method: 'POST',
+        body: JSON.stringify({
+          gradeLabel: newGradeLabel.trim(),
+          sectionLabel: newSectionLabel.trim(),
+          subjectFocus: newSubjectFocus.trim() || 'All Core Subjects',
+        }),
+      });
+      setSections(res.sections ?? []);
+      setSelectedSectionId(res.id);
+      setShowAddSection(false);
+      setActiveTab('all');
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : 'Failed to create grade & section.');
+    } finally {
+      setSavingSection(false);
+    }
   };
 
-  // If viewing a specific subject classroom, render the SubjectWorkspace
+  const visibleSections = useMemo(() => {
+    if (!isStaff || activeTab === 'all') return sections;
+    return sections.filter((s) => s.isCustomSection || s.teacherName === user?.name);
+  }, [sections, isStaff, activeTab, user?.name]);
+
+  const activeSection = useMemo(
+    () => visibleSections.find((s) => s.id === selectedSectionId) ?? visibleSections[0] ?? null,
+    [visibleSections, selectedSectionId]
+  );
+
+  const sectionPosts = useMemo(() => {
+    if (!activeSection) return posts;
+    return posts.filter((p) => {
+      if (!p.classLabel || p.classLabel === 'All Classes') return true;
+      const parsed = parseGradeAndSection(p.classLabel);
+      return (
+        parsed.displayName.toLowerCase() === activeSection.displayName.toLowerCase() ||
+        p.classLabel.toLowerCase() === activeSection.gradeLabel.toLowerCase()
+      );
+    });
+  }, [posts, activeSection]);
+
+  const sectionStudents = useMemo(() => {
+    if (!isStaff || !activeSection) return [];
+    return students.filter((stu) => {
+      const parsed = parseGradeAndSection(stu.classLabel || 'Grade 10 — Section A');
+      return parsed.displayName.toLowerCase() === activeSection.displayName.toLowerCase();
+    });
+  }, [students, isStaff, activeSection]);
+
+  const handleCreatePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!postTitle.trim() || !postBody.trim()) return;
+    setSavingPost(true);
+    try {
+      const res = await apiFetch<{ posts: ClassroomPost[] }>('/api/classrooms/posts', {
+        method: 'POST',
+        body: JSON.stringify({
+          classLabel: activeSection?.displayName || user?.classLabel || 'Grade 10 — Section A',
+          subject: postSubject.trim() || 'Science',
+          kind: postKind,
+          title: postTitle.trim(),
+          body: postBody.trim(),
+        }),
+      });
+      setPosts(res.posts ?? []);
+      setPostTitle('');
+      setPostBody('');
+      setShowPostForm(false);
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  // Subject Workspace Drill-Down
   if (activeSubject) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <Link
             to="/app/classrooms"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A6560] dark:text-emerald-400 hover:underline"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--teal-ink)] hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to all classrooms</span>
@@ -153,7 +239,7 @@ export const ClassroomsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowLessonForm((v) => !v)}
-              className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[#398C80] px-4 py-2 text-xs font-semibold text-white cursor-pointer shadow-xs"
+              className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <FilePlus2 className="h-4 w-4" />
               <span>Add lesson note</span>
@@ -162,10 +248,7 @@ export const ClassroomsPage: React.FC = () => {
         </div>
 
         {showLessonForm && isStaff && (
-          <form
-            onSubmit={handleImportLesson}
-            className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-emerald-950 dark:bg-[#12211C] space-y-4"
-          >
+          <form onSubmit={handleImportLesson} className="classory-card p-6 space-y-4">
             <h2 className="text-base font-bold">Add study note to {activeSubject.title}</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
@@ -173,14 +256,14 @@ export const ClassroomsPage: React.FC = () => {
                 value={lessonSubject}
                 onChange={(e) => setLessonSubject(e.target.value)}
                 placeholder="Subject"
-                className="rounded-xl border border-slate-200 dark:border-emerald-950 px-3 py-2 text-sm bg-transparent"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={lessonChapter}
                 onChange={(e) => setLessonChapter(e.target.value)}
                 placeholder="Chapter"
-                className="rounded-xl border border-slate-200 dark:border-emerald-950 px-3 py-2 text-sm bg-transparent"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -188,7 +271,7 @@ export const ClassroomsPage: React.FC = () => {
                 value={lessonTitle}
                 onChange={(e) => setLessonTitle(e.target.value)}
                 placeholder="Lesson title"
-                className="rounded-xl border border-slate-200 dark:border-emerald-950 px-3 py-2 text-sm bg-transparent"
+                className="rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
               />
             </div>
             <textarea
@@ -197,19 +280,19 @@ export const ClassroomsPage: React.FC = () => {
               value={lessonContent}
               onChange={(e) => setLessonContent(e.target.value)}
               placeholder="Paste lesson note content…"
-              className="w-full rounded-xl border border-slate-200 dark:border-emerald-950 px-3.5 py-2.5 text-sm bg-transparent"
+              className="w-full rounded-xl border border-[var(--grey-border)] px-3.5 py-2.5 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowLessonForm(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold cursor-pointer"
+                className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="classory-btn rounded-xl bg-[#398C80] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="classory-btn rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 Save note
               </button>
@@ -229,9 +312,7 @@ export const ClassroomsPage: React.FC = () => {
             const res = await apiFetch<PracticeSubmissionResult>('/api/student/practice/submit', {
               method: 'POST',
               body: JSON.stringify({
-                answers: selectedIndices,
-                subject: activeSubject.title,
-                chapter: dailyPractice.chapterTitle,
+                selectedIndices,
               }),
             });
             await loadData();
@@ -247,231 +328,390 @@ export const ClassroomsPage: React.FC = () => {
     );
   }
 
-  // Exact reference layout for /app/classrooms (step_781_media_0.jpg to media_3.jpg):
   return (
     <div className="space-y-6">
-      {/* 1. Notice Info Callout Box (matching step_781_media_0.jpg) */}
-      <div className="rounded-2xl border border-[#DEE3F3] dark:border-[#263750] bg-[#F0F2FA] dark:bg-[#152238] px-4 py-3 text-xs sm:text-sm text-slate-700 dark:text-slate-300 flex items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Info className="h-4.5 w-4.5 text-[#4E66DF] shrink-0" />
-          <span className="truncate sm:whitespace-normal">
-            You&apos;re viewing all classrooms in your organization. Switch to <strong className="font-semibold text-slate-900 dark:text-white">Mine</strong> to see classrooms you created.
-          </span>
-        </div>
-      </div>
-
-      {/* 2. Controls Row: Pill Switchers (All Classrooms | Mine) and + Classroom Button */}
+      {/* Header with Pencil icon */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Left Pill Switcher */}
-        <div className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800/60 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('all')}
-            className={`classory-btn rounded-full px-5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-[#398C80] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            All Classrooms
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('mine')}
-            className={`classory-btn rounded-full px-5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === 'mine'
-                ? 'bg-[#398C80] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Mine
-          </button>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
+            <Pencil className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="eyebrow text-[var(--teal-ink)]">
+              {isStaff ? 'Grades & Sections' : 'Your Classroom'}
+            </p>
+            <h1 className="text-2xl font-bold sm:text-3xl">
+              {isStaff ? 'Classroom Hubs' : activeSection?.displayName || user?.classLabel || 'Classroom'}
+            </h1>
+          </div>
         </div>
 
-        {/* Right Action Button */}
-        <button
-          type="button"
-          onClick={() => setShowCreateClassroom(true)}
-          className="classory-btn inline-flex items-center gap-2 rounded-full sm:rounded-xl bg-[#398C80] hover:bg-[#2F776C] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors cursor-pointer shrink-0"
-        >
-          <Plus className="h-4.5 w-4.5" />
-          <span>Classroom</span>
-        </button>
+        {isStaff && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('all')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'all'
+                    ? 'bg-[var(--teal-900)] text-white'
+                    : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                }`}
+              >
+                All Sections
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('mine')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'mine'
+                    ? 'bg-[var(--teal-900)] text-white'
+                    : 'text-[var(--grey-text)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Mine
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddSection(true)}
+              className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Grade &amp; Section</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* 3. Main Content: Empty State vs Classroom Cards Grid */}
-      {activeTab === 'mine' ? (
-        /* Empty State (matching step_781_media_3.jpg exactly) */
-        <div className="rounded-3xl border border-slate-200/80 dark:border-emerald-950/40 bg-white/60 dark:bg-[#12211C]/60 py-20 px-6 text-center shadow-xs">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#EDE9FE] dark:bg-purple-950/40 text-[#7C3AED] mb-5 shadow-xs">
-            <Users className="h-9 w-9" />
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            No classrooms in this organization yet
-          </h2>
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            Once teachers create classrooms, they appear here.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowCreateClassroom(true)}
-            className="classory-btn mt-6 inline-flex items-center gap-2 rounded-xl bg-[#398C80] px-5 py-2.5 text-xs font-semibold text-white cursor-pointer shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create your first classroom</span>
-          </button>
-        </div>
-      ) : (
-        /* 3-Column Classroom Cards Grid (matching step_781_media_0.jpg & media_2.jpg) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {SUBJECT_CATALOG.map((subj, idx) => {
-            const subjectLessons = lessons.filter((l) =>
-              l.subject.toLowerCase().includes(subj.key === 'maths' ? 'math' : subj.key)
-            );
-            const teacherInitials = user?.name
-              ? user.name.slice(0, 2).toUpperCase()
-              : 'RS';
+      {/* Grade & Section Cards */}
+      <section aria-labelledby="sections-grid-heading" className="space-y-3">
+        <h2 id="sections-grid-heading" className="sr-only">
+          Grade and Section Cards
+        </h2>
 
-            return (
-              <motion.div
-                key={subj.key}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: idx * 0.05 }}
+        {visibleSections.length === 0 ? (
+          <div className="classory-card p-8 text-center space-y-3">
+            <p className="text-sm text-[var(--grey-text)]">
+              No custom sections created under your filter yet.
+            </p>
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => setShowAddSection(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                <Link
-                  to={`/app/classrooms/${subj.key}`}
-                  className="group block rounded-3xl border border-slate-200/90 dark:border-emerald-950/60 bg-white dark:bg-[#12211C] overflow-hidden shadow-xs hover:shadow-md transition-all h-full flex flex-col justify-between"
+                <Plus className="h-3.5 w-3.5" />
+                Add Grade &amp; Section
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleSections.map((sec, idx) => {
+              const selected = activeSection?.id === sec.id;
+              return (
+                <motion.button
+                  key={sec.id}
+                  type="button"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, delay: idx * 0.04 }}
+                  onClick={() => setSelectedSectionId(sec.id)}
+                  className={`text-left classory-card p-5 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    selected
+                      ? 'border-[var(--teal-900)] ring-2 ring-[var(--teal-500)]/25'
+                      : 'hover:border-[var(--teal-500)]/60'
+                  }`}
                 >
-                  {/* Upper preview area: clean styled banner placeholder */}
-                  <div className="relative h-44 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-white/90 dark:bg-black/60 backdrop-blur-xs px-3 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-                        {subj.shortLabel} · Class 11
-                      </span>
-                      <span className="rounded-full bg-[#E0F2EE] text-[#1B6D63] dark:bg-[#15342F] dark:text-[#5EEAD4] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                        Active
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="text-xl font-extrabold text-slate-800 dark:text-white group-hover:text-[#1A6560] dark:group-hover:text-emerald-400 transition-colors">
-                        {subj.title}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--teal-ink)]">
+                        {sec.gradeLabel} · {sec.sectionLabel}
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                        {subj.description}
+                      <div className="mt-0.5 text-base font-bold text-[var(--ink)] truncate">
+                        {sec.displayName}
+                      </div>
+                      <div className="mt-1 text-xs text-[var(--grey-text)] truncate">
+                        {sec.subjectFocus}
                       </div>
                     </div>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
+                      <Pencil className="h-4 w-4" />
+                    </span>
                   </div>
 
-                  {/* Lower metadata area */}
-                  <div className="p-5 space-y-4">
-                    <div className="space-y-1.5">
-                      <div className="h-2 w-3/4 bg-slate-100 dark:bg-slate-800 rounded-full" />
-                      <div className="h-2 w-1/2 bg-slate-100 dark:bg-slate-800 rounded-full" />
-                    </div>
+                  <div className="border-t border-[var(--grey-border)] pt-2.5 flex items-center justify-between text-xs text-[var(--grey-text)] tabular-nums">
+                    <span>{sec.studentCount} students</span>
+                    <span>·</span>
+                    <span>{sec.postCount} posts</span>
+                    <span>·</span>
+                    <span>{sec.examCount} exams</span>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-emerald-950/40">
-                      <div className="flex items-center gap-2.5">
-                        <div className="h-7 w-7 rounded-full bg-[#1B6D63] text-white text-[10px] font-bold flex items-center justify-center">
-                          {teacherInitials}
-                        </div>
-                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                          Faculty instructor
-                        </span>
-                      </div>
-                      <span className="text-xs font-semibold text-[#1B6D63] dark:text-emerald-400">
-                        {subjectLessons.length} {subjectLessons.length === 1 ? 'lesson' : 'lessons'} →
+      {/* Active Section Stream + Roster */}
+      {activeSection && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className={`${isStaff ? 'lg:col-span-8' : 'lg:col-span-12'} classory-card p-6 space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2">
+                  <Bell className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+                  <span>{activeSection.displayName} · Announcements &amp; Feed</span>
+                </h2>
+                <p className="text-xs text-[var(--grey-text)]">
+                  Teacher updates, assignments, and student doubts for {activeSection.displayName}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPostForm((v) => !v)}
+                className="classory-btn inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--grey-50)] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <MessageSquarePlus className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
+                {isStaff ? 'Post announcement' : 'Ask a doubt'}
+              </button>
+            </div>
+
+            {showPostForm && (
+              <form onSubmit={handleCreatePost} className="rounded-2xl border border-[var(--grey-border)] bg-[var(--grey-50)]/60 p-4 space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <select
+                    aria-label="Post type"
+                    value={postKind}
+                    onChange={(e) => setPostKind(e.target.value as 'announcement' | 'assignment' | 'doubt')}
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold"
+                  >
+                    {isStaff && <option value="announcement">Announcement</option>}
+                    {isStaff && <option value="assignment">Assignment</option>}
+                    <option value="doubt">Doubt</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={postSubject}
+                    onChange={(e) => setPostSubject(e.target.value)}
+                    placeholder="Subject"
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={postTitle}
+                    onChange={(e) => setPostTitle(e.target.value)}
+                    placeholder="Title"
+                    className="rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  required
+                  value={postBody}
+                  onChange={(e) => setPostBody(e.target.value)}
+                  placeholder="Write your announcement, assignment, or question…"
+                  className="w-full rounded-xl border border-[var(--grey-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPostForm(false)}
+                    className="rounded-xl border border-[var(--grey-border)] px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingPost}
+                    className="rounded-xl bg-[var(--teal-900)] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {savingPost ? 'Posting…' : 'Post'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {sectionPosts.length === 0 ? (
+              <p className="text-xs text-[var(--grey-text)]">
+                No announcements or posts for {activeSection.displayName} yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--grey-border)]">
+                {sectionPosts.slice(0, 6).map((p) => (
+                  <div key={p.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--ink)]">{p.title}</span>
+                      <span className="text-[11px] font-semibold uppercase text-[var(--teal-ink)]">
+                        {p.kind} · {p.subject}
                       </span>
                     </div>
+                    <p className="mt-1 text-xs text-[var(--grey-text)]">{p.body}</p>
+                    <div className="mt-1 text-[11px] text-[var(--grey-text)]">
+                      {p.authorName} · {new Date(p.createdAt).toLocaleDateString()}
+                    </div>
                   </div>
-                </Link>
-              </motion.div>
-            );
-          })}
+                ))}
+              </div>
+            )}
+          </div>
+
+          {isStaff && (
+            <div className="lg:col-span-4 classory-card p-6 space-y-3">
+              <h2 className="text-base font-bold flex items-center gap-2">
+                <Users className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+                <span>Section Roster ({sectionStudents.length})</span>
+              </h2>
+              {sectionStudents.length === 0 ? (
+                <p className="text-xs text-[var(--grey-text)]">
+                  No students assigned directly to {activeSection.displayName} yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--grey-border)] max-h-60 overflow-y-auto">
+                  {sectionStudents.map((stu) => (
+                    <div key={stu.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[var(--ink)] truncate">{stu.name}</div>
+                        <div className="text-[11px] text-[var(--grey-text)] truncate">{stu.email}</div>
+                      </div>
+                      <span className="font-semibold text-[var(--teal-ink)] tabular-nums shrink-0">
+                        {stu.streakDays}d streak
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Create Classroom Modal */}
-      {showCreateClassroom && (
+      {/* Subject Workspaces Grid (Student view — Teacher Classrooms focuses on Grade & Section hubs) */}
+      {!isStaff && (
+        <section aria-labelledby="subject-workspaces-heading" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="subject-workspaces-heading" className="text-lg font-bold flex items-center gap-2">
+              <BookOpen className="h-4.5 w-4.5 text-[var(--teal-ink)]" />
+              <span>Subject Workspaces (Notes, PYQs, Quiz &amp; Progress)</span>
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {SUBJECT_CATALOG.map((subj) => {
+              const subjectLessons = lessons.filter((l) =>
+                l.subject.toLowerCase().includes(subj.key === 'maths' ? 'math' : subj.key)
+              );
+              return (
+                <Link
+                  key={subj.key}
+                  to={`/app/classrooms/${subj.key}`}
+                  className="classory-card classory-card-interactive p-5 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--teal-ink)]">{subj.shortLabel}</div>
+                    <div className="mt-1 text-base font-bold text-[var(--ink)]">{subj.title}</div>
+                    <p className="mt-1 text-xs text-[var(--grey-text)] line-clamp-2">{subj.description}</p>
+                  </div>
+                  <div className="border-t border-[var(--grey-border)] pt-2.5 text-xs font-semibold text-[var(--teal-ink)] tabular-nums">
+                    {subjectLessons.length} {subjectLessons.length === 1 ? 'lesson' : 'lessons'} →
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Add Grade & Section Modal */}
+      {showAddSection && isStaff && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#12211C] p-6 shadow-2xl border border-slate-200 dark:border-emerald-950 space-y-4"
+            className="w-full max-w-md classory-card p-6 shadow-2xl space-y-4"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-emerald-950">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Create new classroom
-              </h2>
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--grey-border)]">
+              <h2 className="text-base font-bold">Add Grade &amp; Section</h2>
               <button
                 type="button"
-                onClick={() => setShowCreateClassroom(false)}
-                className="text-slate-400 hover:text-slate-600"
+                onClick={() => setShowAddSection(false)}
+                aria-label="Close modal"
+                className="p-1 text-[var(--grey-text)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateClassroomSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Classroom Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newClassroomName}
-                  onChange={(e) => setNewClassroomName(e.target.value)}
-                  placeholder="e.g. Physics Grade 11 — Mechanics & Waves"
-                  className="w-full rounded-xl border border-slate-200 dark:border-emerald-950 px-3.5 py-2 text-sm bg-transparent"
-                />
-              </div>
-
+            <form onSubmit={handleAddSectionSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Subject Catalog
-                  </label>
-                  <select
-                    value={newClassroomSubject}
-                    onChange={(e) => setNewClassroomSubject(e.target.value as SubjectKey)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-emerald-950 px-3.5 py-2 text-sm bg-transparent"
-                  >
-                    <option value="physics">Physics</option>
-                    <option value="chemistry">Chemistry</option>
-                    <option value="maths">Mathematics</option>
-                    <option value="biology">Biology</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Grade / Section
+                  <label htmlFor="sec-grade" className="block text-xs font-semibold mb-1">
+                    Grade
                   </label>
                   <input
+                    id="sec-grade"
                     type="text"
-                    value={newClassroomGrade}
-                    onChange={(e) => setNewClassroomGrade(e.target.value)}
-                    placeholder="Class 11"
-                    className="w-full rounded-xl border border-slate-200 dark:border-emerald-950 px-3.5 py-2 text-sm bg-transparent"
+                    required
+                    value={newGradeLabel}
+                    onChange={(e) => setNewGradeLabel(e.target.value)}
+                    placeholder="Grade 10"
+                    className="w-full rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sec-section" className="block text-xs font-semibold mb-1">
+                    Section
+                  </label>
+                  <input
+                    id="sec-section"
+                    type="text"
+                    required
+                    value={newSectionLabel}
+                    onChange={(e) => setNewSectionLabel(e.target.value)}
+                    placeholder="Section B"
+                    className="w-full rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div>
+                <label htmlFor="sec-focus" className="block text-xs font-semibold mb-1">
+                  Subject focus
+                </label>
+                <input
+                  id="sec-focus"
+                  type="text"
+                  value={newSubjectFocus}
+                  onChange={(e) => setNewSubjectFocus(e.target.value)}
+                  placeholder="Science & Mathematics"
+                  className="w-full rounded-xl border border-[var(--grey-border)] px-3 py-2 text-sm"
+                />
+              </div>
+
+              {sectionError && (
+                <div role="alert" className="rounded-xl bg-[var(--red-50)] p-3 text-xs text-[var(--red)]">
+                  {sectionError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowCreateClassroom(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold"
+                  onClick={() => setShowAddSection(false)}
+                  className="rounded-xl border border-[var(--grey-border)] px-4 py-2 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="classory-btn rounded-xl bg-[#398C80] px-5 py-2 text-xs font-semibold text-white"
+                  disabled={savingSection}
+                  className="classory-btn rounded-xl bg-[var(--teal-900)] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
-                  Create classroom
+                  {savingSection ? 'Saving…' : 'Save Section'}
                 </button>
               </div>
             </form>

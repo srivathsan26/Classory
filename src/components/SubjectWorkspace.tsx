@@ -22,6 +22,7 @@ import {
 import {
   buildSubjectQuizTimeline,
   categorizeMaterialShelf,
+  filterSubjectExamAttempts,
   MATERIAL_SHELVES,
   matchSubjectKey,
   splitPyqQuestions,
@@ -139,6 +140,12 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
   const [quizSubmitting, setQuizSubmitting] = useState(false);
   const [quizResult, setQuizResult] = useState<PracticeSubmissionResult | null>(null);
 
+  const safeLessons = Array.isArray(lessons) ? lessons : [];
+  const safePyqQuestions = Array.isArray(pyqQuestions) ? pyqQuestions : [];
+  const safeQuizHistory = Array.isArray(quizHistory) ? quizHistory : [];
+  const safeExamAttempts = Array.isArray(examAttempts) ? examAttempts : [];
+  const safeDailyQuestions = Array.isArray(dailyQuestions) ? dailyQuestions : [];
+
   const SubjectIcon = getSubjectIcon(subject.key);
 
   const openTab = (tab: 'materials' | 'pyq' | 'quiz' | 'grades' | null) => {
@@ -158,8 +165,8 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
 
   // Filter materials belonging to this subject
   const subjectMaterials = useMemo(() => {
-    return lessons
-      .filter((l) => matchSubjectKey(l.subject) === subject.key)
+    return safeLessons
+      .filter((l) => Boolean(l) && matchSubjectKey(l.subject ?? '') === subject.key)
       .map((l) => ({
         id: l.id,
         shelf: categorizeMaterialShelf({ id: l.id, title: l.title, chapter: l.chapter }),
@@ -168,7 +175,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
         source: `Teacher Note · ${l.teacherName}`,
         content: l.content,
       }));
-  }, [lessons, subject.key]);
+  }, [safeLessons, subject.key]);
 
   const shelfMaterials = useMemo(() => {
     const exact = subjectMaterials.filter((m) => m.shelf === selectedShelf);
@@ -190,9 +197,9 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
 
   // Filter PYQ questions by subject
   const subjectPyqs = useMemo(() => {
-    const filtered = pyqQuestions.filter((q) => matchSubjectKey(q.subject) === subject.key);
+    const filtered = safePyqQuestions.filter((q) => Boolean(q) && matchSubjectKey(q.subject ?? '') === subject.key);
     return splitPyqQuestions(filtered);
-  }, [pyqQuestions, subject.key]);
+  }, [safePyqQuestions, subject.key]);
 
   const writingPrompts = useMemo(() => {
     if (subjectPyqs.writings.length > 0) {
@@ -211,27 +218,22 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
     () =>
       buildSubjectQuizTimeline({
         todayIso: new Date().toISOString().slice(0, 10),
-        completions: quizHistory,
+        completions: safeQuizHistory,
       }),
-    [quizHistory]
+    [safeQuizHistory]
   );
 
   // Subject Grades
   const subjectAttempts = useMemo(
-    () =>
-      examAttempts.filter(
-        (a) =>
-          matchSubjectKey(a.testTitle) === subject.key ||
-          a.sectionScores.some((s) => matchSubjectKey(s.sectionTitle) === subject.key)
-      ),
-    [examAttempts, subject.key]
+    () => filterSubjectExamAttempts(safeExamAttempts, subject.key),
+    [safeExamAttempts, subject.key]
   );
 
   const handleQuizSubmit = async () => {
-    if (dailyQuestions.length === 0) return;
+    if (safeDailyQuestions.length === 0) return;
     setQuizSubmitting(true);
     try {
-      const indices = dailyQuestions.map((_, idx) =>
+      const indices = safeDailyQuestions.map((_, idx) =>
         typeof quizSelected[idx] === 'number' ? quizSelected[idx] : -1
       );
       const res = await onSubmitDailyQuiz(indices);
@@ -437,11 +439,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   </div>
                 </div>
                 <Link
-                  to={`/app/clay?topic=${encodeURIComponent(activeMaterial?.chapter || subject.title)}`}
+                  to={`/app/monk-ai?topic=${encodeURIComponent(activeMaterial?.chapter || subject.title)}`}
                   className="classory-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   <Bot className="h-3.5 w-3.5" />
-                  Ask Clay AI
+                  Ask Monk AI
                 </Link>
               </div>
 
@@ -555,7 +557,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                     {idx + 1}. {q.prompt}
                   </legend>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {q.options.map((opt) => {
+                    {(Array.isArray(q.options) ? q.options : []).map((opt) => {
                       const active = chosen === opt;
                       return (
                         <motion.button
@@ -653,10 +655,10 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   {revealedWritings[w.id] ? 'Hide marking guide' : 'Reveal marking guide'}
                 </button>
                 <Link
-                  to={`/app/clay?topic=${encodeURIComponent(w.chapter)}`}
+                  to={`/app/monk-ai?topic=${encodeURIComponent(w.chapter)}`}
                   className="text-xs font-semibold text-[var(--teal-ink)] hover:underline"
                 >
-                  Ask Clay for hints
+                  Ask Monk for hints
                 </Link>
               </div>
               {revealedWritings[w.id] && (
@@ -689,7 +691,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
               <div>
                 <div className="text-base font-bold text-[var(--ink)]">{session.label}</div>
                 <div className="text-xs text-[var(--grey-text)] mt-0.5">
-                  {session.isToday ? `${dailyQuestions.length} short questions · ${dailyChapterTitle}` : `Archived practice · ${session.dateIso}`}
+                  {session.isToday ? `${safeDailyQuestions.length} short questions · ${dailyChapterTitle}` : `Archived practice · ${session.dateIso}`}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -728,19 +730,19 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 Daily practice · {dailyChapterTitle}
               </p>
             </div>
-            {!quizResult && dailyQuestions.length > 0 && (
+            {!quizResult && safeDailyQuestions.length > 0 && (
               <div className="text-xs font-semibold text-[var(--grey-text)] tabular-nums">
-                Question {quizStep + 1} of {dailyQuestions.length}
+                Question {quizStep + 1} of {safeDailyQuestions.length}
               </div>
             )}
           </div>
 
-          {!quizResult && dailyQuestions.length > 0 && (
+          {!quizResult && safeDailyQuestions.length > 0 && (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--grey-50)]">
               <motion.div
                 className="h-full w-full origin-left bg-[var(--teal-900)]"
                 initial={false}
-                animate={{ scaleX: (quizStep + 1) / dailyQuestions.length }}
+                animate={{ scaleX: (quizStep + 1) / safeDailyQuestions.length }}
                 transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               />
             </div>
@@ -767,7 +769,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 </button>
               </div>
               <div className="space-y-3">
-                {quizResult.feedback.map((item, idx) => (
+                {(Array.isArray(quizResult.feedback) ? quizResult.feedback : []).map((item, idx) => (
                   <div
                     key={item.questionId}
                     className={`rounded-2xl border p-4 text-sm ${
@@ -784,11 +786,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 ))}
               </div>
             </div>
-          ) : dailyQuestions[quizStep] ? (
+          ) : safeDailyQuestions[quizStep] ? (
             <div className="space-y-6">
               <AnimatePresence mode="wait">
                 <motion.fieldset
-                  key={dailyQuestions[quizStep].id}
+                  key={safeDailyQuestions[quizStep].id}
                   initial={{ opacity: 0, x: 10 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -10 }}
@@ -796,11 +798,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   className="space-y-4"
                 >
                   <legend className="text-base font-semibold leading-relaxed text-[var(--ink)]">
-                    {quizStep + 1}. {dailyQuestions[quizStep].prompt}
+                    {quizStep + 1}. {safeDailyQuestions[quizStep].prompt}
                   </legend>
                   <div className="h-px bg-[var(--grey-border)]" />
                   <div className="space-y-2.5">
-                    {dailyQuestions[quizStep].options.map((opt, optIdx) => {
+                    {(Array.isArray(safeDailyQuestions[quizStep].options) ? safeDailyQuestions[quizStep].options : []).map((opt, optIdx) => {
                       const selected = quizSelected[quizStep] === optIdx;
                       return (
                         <motion.button
@@ -840,7 +842,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                 </button>
 
                 <div className="flex items-center gap-1.5">
-                  {dailyQuestions.map((q, idx) => (
+                  {safeDailyQuestions.map((q, idx) => (
                     <button
                       key={q.id}
                       type="button"
@@ -859,10 +861,10 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                   ))}
                 </div>
 
-                {quizStep < dailyQuestions.length - 1 ? (
+                {quizStep < safeDailyQuestions.length - 1 ? (
                   <button
                     type="button"
-                    onClick={() => setQuizStep((s) => Math.min(dailyQuestions.length - 1, s + 1))}
+                    onClick={() => setQuizStep((s) => Math.min(safeDailyQuestions.length - 1, s + 1))}
                     className="classory-btn rounded-xl bg-[var(--teal-900)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                   >
                     Next question
@@ -888,7 +890,7 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
       {/* Grades view inside Subject */}
       {activeTab === 'grades' && (
         <div className="space-y-4">
-          {subjectAttempts.length === 0 && quizHistory.length === 0 ? (
+          {subjectAttempts.length === 0 && safeQuizHistory.length === 0 ? (
             <div className="classory-card p-6 space-y-3">
               <div className="text-base font-bold">No {subject.title} grades recorded yet</div>
               <p className="text-sm text-[var(--grey-text)]">
@@ -932,11 +934,11 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                         {a.percentage}%
                       </td>
                       <td className="px-5 py-3 text-right text-xs text-[var(--grey-text)]">
-                        {a.submittedAt.slice(0, 10)}
+                        {(a.submittedAt || '').slice(0, 10)}
                       </td>
                     </tr>
                   ))}
-                  {quizHistory.map((q, idx) => (
+                  {safeQuizHistory.map((q, idx) => (
                     <tr key={`${q.practiceDate}_${idx}`} className="hover:bg-[var(--grey-50)]/60">
                       <td className="px-5 py-3 font-medium text-[var(--ink)]">Daily Quiz · {q.chapter}</td>
                       <td className="px-5 py-3 text-right">

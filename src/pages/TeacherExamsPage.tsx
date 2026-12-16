@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Bot,
   CheckCircle2,
   FileText,
+  HardDrive,
   Printer,
   Save,
   Search,
@@ -13,7 +15,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { classifyDriveFileForAi } from '../shared/workspaceRoles';
 import type {
+  DriveFileItem,
   ExamAttemptSummary,
   GeneratedTest,
   GradingReportData,
@@ -32,7 +36,9 @@ interface DraftQuestion {
 
 export const TeacherExamsPage: React.FC = () => {
   const { tenant, apiFetch } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'generator' | 'configure' | 'grading' | 'published'>('generator');
+  const [examFormat, setExamFormat] = useState<'test' | 'daily_quiz'>('test');
 
   // Test Generator state
   const [sourceMode, setSourceMode] = useState<'topic' | 'pdf' | 'doc' | 'slides'>('topic');
@@ -40,6 +46,8 @@ export const TeacherExamsPage: React.FC = () => {
   const [subject, setSubject] = useState('Chemistry');
   const [chapter, setChapter] = useState('Chemical reactions');
   const [sourceMaterial, setSourceMaterial] = useState('');
+  const [driveFiles, setDriveFiles] = useState<DriveFileItem[]>([]);
+  const [selectedDriveIds, setSelectedDriveIds] = useState<string[]>([]);
   const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>(['mcq', 'fill_blank', 'descriptive']);
   const [questionCount, setQuestionCount] = useState(4);
   const [generating, setGenerating] = useState(false);
@@ -85,14 +93,16 @@ export const TeacherExamsPage: React.FC = () => {
 
   const loadTestsAndGrading = async () => {
     try {
-      const [eRes, gRes, qRes] = await Promise.all([
+      const [eRes, gRes, qRes, dRes] = await Promise.all([
         apiFetch<{ exams: GeneratedTest[]; attempts: ExamAttemptSummary[] }>('/api/exams'),
         apiFetch<GradingReportData>('/api/teacher/grading'),
         apiFetch<{ questions: QuestionBankItem[] }>('/api/teacher/questions'),
+        apiFetch<{ files: DriveFileItem[] }>('/api/drive').catch(() => ({ files: [] })),
       ]);
       setTests(eRes.exams ?? []);
       setAttempts(eRes.attempts ?? []);
       setGradingReport(gRes);
+      setDriveFiles(dRes.files ?? []);
       const qs = qRes.questions ?? [];
       setBankQuestions(qs);
       if (selectedBankIds.length === 0 && qs.length > 0) {
@@ -106,6 +116,16 @@ export const TeacherExamsPage: React.FC = () => {
   useEffect(() => {
     loadTestsAndGrading();
   }, []);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam && ['generator', 'configure', 'grading', 'published'].includes(tabParam)) {
+      setActiveTab(tabParam as 'generator' | 'configure' | 'grading' | 'published');
+      const next = new URLSearchParams(searchParams);
+      next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const toggleType = (t: QuestionType) => {
     setSelectedTypes((prev) =>
@@ -139,6 +159,7 @@ export const TeacherExamsPage: React.FC = () => {
           chapter,
           classLabel,
           sourceMaterial,
+          driveFileIds: selectedDriveIds,
           questionTypes: selectedTypes,
           count: questionCount,
         }),
@@ -273,8 +294,8 @@ export const TeacherExamsPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--grey-border)] bg-[var(--surface-card)] p-1">
           {[
-            { id: 'generator', label: 'AI Test Generator' },
-            { id: 'configure', label: 'Exam Builder' },
+            { id: 'generator', label: '1. AI Test Generator' },
+            { id: 'configure', label: '2. Build Exam' },
             { id: 'grading', label: 'AI Grading' },
             { id: 'published', label: `Papers & PDF (${tests.length})` },
           ].map((tab) => (
@@ -334,6 +355,36 @@ export const TeacherExamsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="text-2xl font-bold text-[var(--red)]">2 min</span>
               <span className="text-sm font-semibold">Create a test paper from what you have</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--grey-50)] p-1">
+              {[
+                { id: 'test', label: 'Test' },
+                { id: 'daily_quiz', label: 'Daily Quiz' },
+              ].map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() => {
+                    const nextFmt = fmt.id as 'test' | 'daily_quiz';
+                    setExamFormat(nextFmt);
+                    if (nextFmt === 'daily_quiz') {
+                      setDurationMinutes(10);
+                      setQuestionCount(5);
+                      setSelectedTypes(['mcq']);
+                      setPaperTitle(`Daily Quiz · ${chapter}`);
+                    } else {
+                      setDurationMinutes(30);
+                      setPaperTitle(`Unit Test · ${chapter}`);
+                    }
+                  }}
+                  className={`rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    examFormat === fmt.id ? 'bg-[var(--teal-900)] text-white shadow-sm' : 'text-[var(--grey-text)]'
+                  }`}
+                >
+                  {fmt.label}
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--grey-50)] p-1">
@@ -432,6 +483,48 @@ export const TeacherExamsPage: React.FC = () => {
               />
             </div>
 
+            {driveFiles.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold mb-1.5">
+                  <HardDrive className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
+                  <span>Ground test in Drive files ({selectedDriveIds.length} selected)</span>
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-1 rounded-xl border border-[var(--grey-border)] bg-[var(--grey-50)]/60 p-2">
+                  {driveFiles.map((file) => {
+                    const kind = classifyDriveFileForAi(file.mimeType, file.fileName);
+                    const unsupported = kind === 'unsupported';
+                    const checked = selectedDriveIds.includes(file.id);
+                    return (
+                      <label
+                        key={file.id}
+                        className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs ${
+                          unsupported ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-[var(--surface-card)]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={unsupported}
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedDriveIds((prev) =>
+                                prev.includes(file.id) ? prev.filter((id) => id !== file.id) : [...prev, file.id]
+                              )
+                            }
+                            className="h-3.5 w-3.5 accent-[var(--teal-900)]"
+                          />
+                          <span className="truncate font-medium">{file.fileName}</span>
+                        </span>
+                        <span className="text-[10px] uppercase text-[var(--grey-text)] shrink-0">
+                          {kind}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div>
               <span className="block text-xs font-semibold mb-1.5">Question types</span>
               <div className="flex flex-wrap gap-2">
@@ -489,7 +582,7 @@ export const TeacherExamsPage: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold">Teacher review &amp; exam rules</h2>
                 <p className="text-xs text-[var(--grey-text)]">
-                  Classory AI drafts; you edit questions and configure timer, negative marking &amp; anti-cheat rules.
+                  Monk AI drafts; you edit questions and configure timer, negative marking &amp; anti-cheat rules.
                 </p>
               </div>
               {drafts.length > 0 && (
@@ -510,7 +603,7 @@ export const TeacherExamsPage: React.FC = () => {
                 <FileText className="mx-auto h-10 w-10 text-[var(--grey-text)]/50" />
                 <h3 className="mt-3 text-sm font-semibold">No draft paper yet</h3>
                 <p className="mt-1 text-xs text-[var(--grey-text)]">
-                  Pick a chapter on the left or switch to Exam Builder to assemble a multi-section exam directly from your Question Bank.
+                  Pick a chapter or Drive file on the left, or switch to 2. Build Exam to assemble a multi-section exam from your Question Bank.
                 </p>
               </div>
             ) : (
@@ -685,6 +778,35 @@ export const TeacherExamsPage: React.FC = () => {
                   <option value={0.5}>-50% (-1/2)</option>
                 </select>
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--grey-50)] p-1">
+              {[
+                { id: 'test', label: 'Test' },
+                { id: 'daily_quiz', label: 'Daily Quiz' },
+              ].map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() => {
+                    const nextFmt = fmt.id as 'test' | 'daily_quiz';
+                    setExamFormat(nextFmt);
+                    if (nextFmt === 'daily_quiz') {
+                      setDurationMinutes(10);
+                      setNegativeMarkFraction(0);
+                      setCfgTitle(`${cfgClass} · Daily Quiz`);
+                    } else {
+                      setDurationMinutes(30);
+                      setCfgTitle(`${cfgClass} · Combined Science Assessment`);
+                    }
+                  }}
+                  className={`rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    examFormat === fmt.id ? 'bg-[var(--teal-900)] text-white shadow-sm' : 'text-[var(--grey-text)]'
+                  }`}
+                >
+                  {fmt.label}
+                </button>
+              ))}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">

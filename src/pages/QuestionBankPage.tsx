@@ -1,16 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Eye, Pencil, Plus, Search, Trash2, X, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { DifficultyLevel, QuestionBankItem, QuestionType } from '../shared/types';
 
 export const QuestionBankPage: React.FC = () => {
-  const { apiFetch } = useAuth();
+  const { user, apiFetch } = useAuth();
+  const isStaff = user?.role === 'teacher' || user?.role === 'principal' || user?.role === 'correspondent';
+
   const [questions, setQuestions] = useState<QuestionBankItem[]>([]);
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('All');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
   const [typeFilter, setTypeFilter] = useState<'All' | QuestionType>('All');
   const [chapterFilter, setChapterFilter] = useState('All');
+
+  // Student self-practice state
+  const [practicePicks, setPracticePicks] = useState<Record<string, string>>({});
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const [showAdd, setShowAdd] = useState(false);
   const [subject, setSubject] = useState('Chemistry');
@@ -38,13 +44,14 @@ export const QuestionBankPage: React.FC = () => {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const loadQuestions = async () => {
-    const res = await apiFetch<{ questions: QuestionBankItem[] }>('/api/teacher/questions');
+    const endpoint = isStaff ? '/api/teacher/questions' : '/api/student/questions';
+    const res = await apiFetch<{ questions: QuestionBankItem[] }>(endpoint);
     setQuestions(res.questions ?? []);
   };
 
   useEffect(() => {
     loadQuestions().catch(() => {});
-  }, []);
+  }, [isStaff]);
 
   const subjects = ['All', ...Array.from(new Set(questions.map((q) => q.subject)))];
   const chapters = ['All', ...Array.from(new Set(questions.map((q) => q.chapter)))];
@@ -149,23 +156,27 @@ export const QuestionBankPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-ink)]">School Question Bank</p>
+          <p className="eyebrow text-[var(--teal-ink)]">
+            {isStaff ? 'School Question Bank' : 'Practice Question Bank'}
+          </p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
-            Reusable questions ({filtered.length} of {questions.length})
+            {isStaff ? 'Reusable questions' : 'Practice questions'} ({filtered.length} of {questions.length})
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAdd((v) => !v)}
-          className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          Add question
-        </button>
+        {isStaff && (
+          <button
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className="classory-btn inline-flex items-center gap-2 rounded-xl bg-[var(--teal-900)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Add question
+          </button>
+        )}
       </div>
 
-      {showAdd && (
+      {isStaff && showAdd && (
         <form onSubmit={handleAddQuestion} className="classory-card p-6 space-y-4">
           <h2 className="text-base font-bold">New question bank entry</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -335,7 +346,7 @@ export const QuestionBankPage: React.FC = () => {
       {/* Question List with Inline Edit */}
       <div className="space-y-3">
         {filtered.map((q) => {
-          const isEditing = editingId === q.id && editDraft;
+          const isEditing = isStaff && editingId === q.id && editDraft;
           if (isEditing && editDraft) {
             return (
               <form key={q.id} onSubmit={handleSaveEdit} className="classory-card p-5 space-y-3 border-[var(--teal-900)]">
@@ -449,44 +460,111 @@ export const QuestionBankPage: React.FC = () => {
             );
           }
 
+          const pickedOpt = practicePicks[q.id];
+          const revealed = Boolean(revealedIds[q.id]);
+
           return (
-            <div key={q.id} className="classory-card p-5 flex items-start justify-between gap-4">
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--grey-text)]">
-                  <span className="font-semibold text-[var(--teal-ink)]">{q.subject}</span>
-                  <span>·</span>
-                  <span>{q.chapter}</span>
-                  <span>·</span>
-                  <span className="uppercase">{q.type.replace('_', ' ')}</span>
-                  <span>·</span>
-                  <span className="capitalize">{q.difficulty}</span>
-                  <span>·</span>
-                  <span>{q.yearTag}</span>
+            <div key={q.id} className="classory-card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--grey-text)]">
+                    <span className="font-semibold text-[var(--teal-ink)]">{q.subject}</span>
+                    <span>·</span>
+                    <span>{q.chapter}</span>
+                    <span>·</span>
+                    <span className="uppercase">{q.type.replace('_', ' ')}</span>
+                    <span>·</span>
+                    <span className="capitalize">{q.difficulty}</span>
+                    <span>·</span>
+                    <span>{q.yearTag}</span>
+                  </div>
+                  <div className="text-sm font-semibold text-[var(--ink)]">{q.prompt}</div>
+                  {isStaff && (
+                    <div className="text-xs text-[var(--grey-text)]">
+                      Answer: <strong className="text-[var(--teal-ink)]">{q.correctAnswer}</strong>
+                    </div>
+                  )}
                 </div>
-                <div className="text-sm font-semibold text-[var(--ink)]">{q.prompt}</div>
-                <div className="text-xs text-[var(--grey-text)]">
-                  Answer: <strong className="text-[var(--teal-ink)]">{q.correctAnswer}</strong>
-                </div>
+
+                {isStaff && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(q)}
+                      aria-label={`Edit question ${q.prompt.slice(0, 24)}`}
+                      className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--teal-surface)] hover:text-[var(--teal-ink)] cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(q.id)}
+                      aria-label={`Delete question ${q.prompt.slice(0, 24)}`}
+                      className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--red-50)] hover:text-[var(--red)] cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => startEdit(q)}
-                  aria-label={`Edit question ${q.prompt.slice(0, 24)}`}
-                  className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--teal-surface)] hover:text-[var(--teal-ink)] cursor-pointer"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(q.id)}
-                  aria-label={`Delete question ${q.prompt.slice(0, 24)}`}
-                  className="rounded-lg p-2 text-[var(--grey-text)] hover:bg-[var(--red-50)] hover:text-[var(--red)] cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
+              {!isStaff && (
+                <div className="space-y-2.5 pt-1">
+                  {q.options.length > 0 && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, oi) => {
+                        const selected = pickedOpt === opt;
+                        const isRight = opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase();
+                        return (
+                          <button
+                            key={oi}
+                            type="button"
+                            onClick={() => setPracticePicks((prev) => ({ ...prev, [q.id]: opt }))}
+                            className={`min-h-[40px] rounded-xl border px-3 py-2 text-left text-xs font-medium cursor-pointer flex items-center justify-between gap-2 ${
+                              revealed
+                                ? isRight
+                                  ? 'border-[var(--teal-500)] bg-[var(--teal-surface)] text-[var(--teal-ink)] font-semibold'
+                                  : selected
+                                  ? 'border-[var(--red)] bg-[var(--red-50)] text-[var(--red)]'
+                                  : 'border-[var(--grey-border)] text-[var(--grey-text)]'
+                                : selected
+                                ? 'border-[var(--teal-ink)] bg-[var(--teal-surface)] text-[var(--teal-ink)] font-semibold'
+                                : 'border-[var(--grey-border)] hover:bg-[var(--grey-50)]'
+                            }`}
+                          >
+                            <span>{opt}</span>
+                            {revealed && isRight && <CheckCircle2 className="h-4 w-4 text-[var(--teal-ink)] shrink-0" />}
+                            {revealed && !isRight && selected && <XCircle className="h-4 w-4 text-[var(--red)] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRevealedIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--grey-border)] px-3 py-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:bg-[var(--teal-surface)] cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      {revealed ? 'Hide answer & explanation' : 'Check answer & explanation'}
+                    </button>
+                  </div>
+
+                  {revealed && (
+                    <div className="rounded-xl bg-[var(--teal-surface)]/60 p-3 text-xs space-y-1">
+                      <div>
+                        <strong>Correct answer:</strong>{' '}
+                        <span className="text-[var(--teal-ink)] font-semibold">{q.correctAnswer}</span>
+                      </div>
+                      {q.explanation && (
+                        <div className="text-[var(--grey-text)]">{q.explanation}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

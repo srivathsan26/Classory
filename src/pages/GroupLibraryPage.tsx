@@ -398,7 +398,7 @@ export const GroupLibraryPage: React.FC = () => {
             <span>Transfer student across branches</span>
           </div>
           <p className="text-xs text-[var(--grey-text)]">
-            Exam attempts, course completions, XP, streaks, and Clay AI doubts move seamlessly with the student.
+            Exam attempts, course completions, XP, streaks, and Monk AI doubts move seamlessly with the student.
           </p>
 
           <form onSubmit={handleTransferStudent} className="space-y-3">

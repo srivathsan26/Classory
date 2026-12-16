@@ -53,19 +53,20 @@ export function buildMonthGrid(year: number, monthZeroIndexed: number): Calendar
   return cells;
 }
 
-export function summarizeTodayPlanner(items: PlannerItem[], todayIso: string): {
+export function summarizeTodayPlanner(items: PlannerItem[] | null | undefined, todayIso: string): {
   eventsCount: number;
   tasksDueCount: number;
   deadlinesCount: number;
   nextUp: PlannerItem | null;
 } {
-  const todays = items.filter((item) => item.scheduledDate === todayIso);
+  const safeItems = Array.isArray(items) ? items : [];
+  const todays = safeItems.filter((item) => item && item.scheduledDate === todayIso);
   const eventsCount = todays.filter((item) => item.kind === 'event').length;
   const tasksDueCount = todays.filter((item) => item.kind === 'task' && !item.completed).length;
   const deadlinesCount = todays.filter((item) => item.kind === 'assignment' || item.kind === 'exam').length;
 
-  const upcoming = [...items]
-    .filter((item) => item.scheduledDate >= todayIso && !item.completed)
+  const upcoming = [...safeItems]
+    .filter((item) => item && item.scheduledDate >= todayIso && !item.completed)
     .sort((a, b) => {
       if (a.scheduledDate !== b.scheduledDate) return a.scheduledDate.localeCompare(b.scheduledDate);
       return (a.startTime || '').localeCompare(b.startTime || '');
@@ -80,7 +81,7 @@ export function summarizeTodayPlanner(items: PlannerItem[], todayIso: string): {
 }
 
 export function computePlannerCategoryCounts(
-  items: PlannerItem[],
+  items: PlannerItem[] | null | undefined,
   currentUserId: string
 ): {
   myEvents: number;
@@ -89,12 +90,13 @@ export function computePlannerCategoryCounts(
   exams: number;
   sharedBySchool: number;
 } {
+  const safeItems = Array.isArray(items) ? items : [];
   return {
-    myEvents: items.filter((i) => i.kind === 'event' && i.userId === currentUserId).length,
-    myTasks: items.filter((i) => i.kind === 'task' && i.userId === currentUserId).length,
-    assignments: items.filter((i) => i.kind === 'assignment').length,
-    exams: items.filter((i) => i.kind === 'exam').length,
-    sharedBySchool: items.filter((i) => i.sharedWithSchool && (i.kind === 'event' || i.kind === 'task')).length,
+    myEvents: safeItems.filter((i) => i && i.kind === 'event' && i.userId === currentUserId).length,
+    myTasks: safeItems.filter((i) => i && i.kind === 'task' && i.userId === currentUserId).length,
+    assignments: safeItems.filter((i) => i && i.kind === 'assignment').length,
+    exams: safeItems.filter((i) => i && i.kind === 'exam').length,
+    sharedBySchool: safeItems.filter((i) => i && i.sharedWithSchool && (i.kind === 'event' || i.kind === 'task')).length,
   };
 }
 

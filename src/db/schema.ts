@@ -56,6 +56,7 @@ export const users = pgTable(
     designation: text('designation').notNull().default(''),
     department: text('department').notNull().default(''),
     subjectsTaughtJson: text('subjects_taught_json').notNull().default('[]'),
+    assignedClassesJson: text('assigned_classes_json').notNull().default('[]'),
     preferencesJson: text('preferences_json').notNull().default('{}'),
     createdAt: text('created_at').notNull(),
   },
@@ -549,3 +550,61 @@ export const examDrafts = pgTable(
   },
   (table) => [index('idx_exam_drafts_lookup').on(table.tenantId, table.testId, table.userId)]
 );
+
+export const timetableEntries = pgTable(
+  'timetable_entries',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    userId: text('user_id').notNull(),
+    classLabel: text('class_label').notNull().default(''),
+    weekday: text('weekday').notNull(),
+    periodNumber: integer('period_number').notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    subject: text('subject').notNull(),
+    teacherName: text('teacher_name').notNull().default(''),
+    room: text('room').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_timetable_tenant_user').on(table.tenantId, table.userId)]
+);
+
+export const tutoringSessions = pgTable(
+  'tutoring_sessions',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    studentId: text('student_id').notNull(),
+    studentName: text('student_name').notNull(),
+    teacherId: text('teacher_id').notNull(),
+    teacherName: text('teacher_name').notNull(),
+    classLabel: text('class_label').notNull().default(''),
+    subject: text('subject').notNull(),
+    topic: text('topic').notNull(),
+    scheduledFor: text('scheduled_for').notNull(),
+    status: text('status').notNull().default('scheduled'),
+    notes: text('notes').notNull().default(''),
+    aiStudyPlan: text('ai_study_plan').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_tutoring_tenant_status').on(table.tenantId, table.status)]
+);
+
+export const classroomSections = pgTable(
+  'classroom_sections',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    gradeLabel: text('grade_label').notNull(),
+    sectionLabel: text('section_label').notNull(),
+    classLabel: text('class_label').notNull(),
+    subjectFocus: text('subject_focus').notNull().default('All Subjects'),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_classroom_sections_tenant').on(table.tenantId)]
+);
+

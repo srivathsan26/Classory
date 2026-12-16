@@ -489,7 +489,7 @@ export const BrandingAdminPage: React.FC = () => {
               <div>
                 <div className="text-sm font-semibold flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-[var(--teal-ink)]" />
-                  <span>Enable AI features (Clay AI, Test Generator, AI Grading)</span>
+                  <span>Enable AI features (Monk AI, Test Generator, AI Grading)</span>
                 </div>
                 <div className="text-xs text-[var(--grey-text)]">
                   All AI features remain OFF until approved by school leadership.
