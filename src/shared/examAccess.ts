@@ -140,20 +140,36 @@ export function sanitizeExamForStudent<
   };
 }
 
+export interface ExamReviewItem {
+  questionId: string;
+  prompt: string;
+  givenAnswer: string;
+  correctAnswer?: string;
+  isCorrect?: boolean;
+  explanation?: string;
+}
+
 export function buildExamReview(
   questions: Array<{ id: string; prompt: string; correctAnswer: string; explanation: string }>,
   answers: Record<string, string>,
   includeAnswerKeys: boolean
-) {
+): ExamReviewItem[] {
   return questions.map((q) => {
     const given = (answers[q.id] ?? '').trim();
+    if (!includeAnswerKeys) {
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        givenAnswer: given,
+      };
+    }
     return {
       questionId: q.id,
       prompt: q.prompt,
       givenAnswer: given,
-      correctAnswer: includeAnswerKeys ? q.correctAnswer : '',
+      correctAnswer: q.correctAnswer,
       isCorrect: Boolean(given) && given.toLowerCase() === q.correctAnswer.trim().toLowerCase(),
-      explanation: includeAnswerKeys ? q.explanation : '',
+      explanation: q.explanation,
     };
   });
 }

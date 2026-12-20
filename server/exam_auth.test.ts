@@ -343,44 +343,54 @@ test('student exam authorization and answer-key protection across all exam endpo
     body: { answers: { [qId]: 'metre' }, tabSwitches: 0, idempotencyKey: idemKey },
   });
   assert.equal(submitOpen.status, 201);
-  const openReview = submitOpen.json.review as Array<{
-    correctAnswer: string;
-    explanation: string;
-    isCorrect: boolean;
-  }>;
-  assert.equal(openReview[0].isCorrect, true);
-  assert.equal(openReview[0].correctAnswer, '');
-  assert.equal(openReview[0].explanation, '');
+  const openAttempt = submitOpen.json.attempt as {
+    score: number;
+    maxScore: number;
+    percentage: number;
+    correctCount: number;
+    wrongCount: number;
+  };
+  assert.equal(openAttempt.score, 4);
+  assert.equal(openAttempt.maxScore, 4);
+  assert.equal(openAttempt.percentage, 100);
+  assert.equal(openAttempt.correctCount, 1);
+  assert.equal(openAttempt.wrongCount, 0);
 
-  // Replay while window is still open MUST still hide answer keys
+  const openReview = submitOpen.json.review as Array<Record<string, unknown>>;
+  assert.deepEqual(Object.keys(openReview[0]).sort(), ['givenAnswer', 'prompt', 'questionId']);
+  assert.equal('isCorrect' in openReview[0], false);
+  assert.equal('correctAnswer' in openReview[0], false);
+  assert.equal('explanation' in openReview[0], false);
+  assert.equal(openReview[0].givenAnswer, 'metre');
+
+  // Replay while window is still open MUST still hide correctness and answer keys
   const replayOpen = await requestJson(`/api/exams/${pub10AOpenId}/submit`, {
     method: 'POST',
     token: studentToken,
     body: { answers: { [qId]: 'metre' }, tabSwitches: 0, idempotencyKey: idemKey },
   });
   assert.equal(replayOpen.status, 200);
-  const replayOpenReview = replayOpen.json.review as Array<{
-    correctAnswer: string;
-    explanation: string;
-  }>;
-  assert.equal(replayOpenReview[0].correctAnswer, '');
-  assert.equal(replayOpenReview[0].explanation, '');
+  assert.equal(replayOpen.json.idempotentReplay, true);
+  const replayOpenReview = replayOpen.json.review as Array<Record<string, unknown>>;
+  assert.deepEqual(Object.keys(replayOpenReview[0]).sort(), ['givenAnswer', 'prompt', 'questionId']);
+  assert.equal('isCorrect' in replayOpenReview[0], false);
+  assert.equal('correctAnswer' in replayOpenReview[0], false);
+  assert.equal('explanation' in replayOpenReview[0], false);
 
-  // Exam with NO endAt MUST also hide answer keys (no release policy defined)
+  // Exam with NO endAt MUST also hide correctness and answer keys (no release policy defined)
   const submitNoEnd = await requestJson(`/api/exams/${pub10ANoEndId}/submit`, {
     method: 'POST',
     token: studentToken,
     body: { answers: { [qId]: 'metre' }, tabSwitches: 0, idempotencyKey: `noend_${suffix}` },
   });
   assert.equal(submitNoEnd.status, 201);
-  const noEndReview = submitNoEnd.json.review as Array<{
-    correctAnswer: string;
-    explanation: string;
-  }>;
-  assert.equal(noEndReview[0].correctAnswer, '');
-  assert.equal(noEndReview[0].explanation, '');
+  const noEndReview = submitNoEnd.json.review as Array<Record<string, unknown>>;
+  assert.deepEqual(Object.keys(noEndReview[0]).sort(), ['givenAnswer', 'prompt', 'questionId']);
+  assert.equal('isCorrect' in noEndReview[0], false);
+  assert.equal('correctAnswer' in noEndReview[0], false);
+  assert.equal('explanation' in noEndReview[0], false);
 
-  // Once endAt has passed, idempotent replay reveals answer key & explanation
+  // Once endAt has passed, idempotent replay reveals correctness, answer key & explanation
   await db
     .update(tests)
     .set({ settingsJson: makeSettings(pastStartAt, pastEndAt) })
@@ -393,14 +403,17 @@ test('student exam authorization and answer-key protection across all exam endpo
     body: { answers: { [qId]: 'metre' }, tabSwitches: 0, idempotencyKey: idemKey },
   });
   assert.equal(replayReleased.status, 200);
+  assert.equal(replayReleased.json.idempotentReplay, true);
   const releasedReview = replayReleased.json.review as Array<{
+    isCorrect: boolean;
     correctAnswer: string;
     explanation: string;
   }>;
+  assert.equal(releasedReview[0].isCorrect, true);
   assert.equal(releasedReview[0].correctAnswer, 'metre');
   assert.equal(releasedReview[0].explanation, 'Focal length is a distance, so its SI unit is the metre.');
 
-  // 7. Teacher still has full access to unpublished exam draft/submit + answer keys
+  // 7. Teacher still has full access to unpublished exam draft/submit + correctness & answer keys
   const teacherDraft = await requestJson(`/api/exams/${unpub10AId}/draft`, {
     method: 'PUT',
     token: teacherToken,
@@ -415,9 +428,11 @@ test('student exam authorization and answer-key protection across all exam endpo
   });
   assert.equal(teacherSubmit.status, 201);
   const teacherReview = teacherSubmit.json.review as Array<{
+    isCorrect: boolean;
     correctAnswer: string;
     explanation: string;
   }>;
+  assert.equal(teacherReview[0].isCorrect, true);
   assert.equal(teacherReview[0].correctAnswer, 'metre');
   assert.equal(teacherReview[0].explanation, 'Focal length is a distance, so its SI unit is the metre.');
 });

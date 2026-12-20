@@ -53,24 +53,33 @@ test('canStudentViewAnswerKeys fails closed until settings.endAt passes', () => 
   assert.equal(canStudentViewAnswerKeys({ settings: { endAt: '2026-12-20T09:59:59.000Z' } }, now), true);
 });
 
-test('sanitizeExamForStudent and buildExamReview strip answer keys when disallowed', () => {
+test('sanitizeExamForStudent and buildExamReview strip answer keys and correctness when disallowed', () => {
   const exam = {
     id: 't1',
     questions: [
       { id: 'q1', prompt: '2+2?', correctAnswer: '4', explanation: 'Basic addition' },
+      { id: 'q2', prompt: '3+3?', correctAnswer: '6', explanation: 'Simple sum' },
     ],
   };
   const sanitized = sanitizeExamForStudent(exam);
   assert.equal(sanitized.questions[0].correctAnswer, '');
   assert.equal(sanitized.questions[0].explanation, '');
 
-  const hidden = buildExamReview(exam.questions, { q1: '4' }, false);
-  assert.equal(hidden[0].isCorrect, true);
-  assert.equal(hidden[0].correctAnswer, '');
-  assert.equal(hidden[0].explanation, '');
+  const hidden = buildExamReview(exam.questions, { q1: '4', q2: '5' }, false);
+  for (const item of hidden) {
+    assert.deepEqual(Object.keys(item).sort(), ['givenAnswer', 'prompt', 'questionId']);
+    assert.equal('isCorrect' in item, false);
+    assert.equal('correctAnswer' in item, false);
+    assert.equal('explanation' in item, false);
+  }
+  assert.equal(hidden[0].givenAnswer, '4');
+  assert.equal(hidden[1].givenAnswer, '5');
 
-  const revealed = buildExamReview(exam.questions, { q1: '4' }, true);
+  const revealed = buildExamReview(exam.questions, { q1: '4', q2: '5' }, true);
   assert.equal(revealed[0].isCorrect, true);
   assert.equal(revealed[0].correctAnswer, '4');
   assert.equal(revealed[0].explanation, 'Basic addition');
+  assert.equal(revealed[1].isCorrect, false);
+  assert.equal(revealed[1].correctAnswer, '6');
+  assert.equal(revealed[1].explanation, 'Simple sum');
 });
