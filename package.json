@@ -13,7 +13,7 @@
     "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config=src/db/drizzle.config.ts",
     "db:seed": "tsx server/migrate_seed.ts",
-    "test": "tsx --test src/shared/scoring.test.ts src/shared/classroomWorkspace.test.ts src/shared/schoolRegistration.test.ts src/shared/plannerUtils.test.ts server/phase3.test.ts server/production.test.ts server/hardening.test.ts server/school_onboarding.test.ts server/phase2_parity.test.ts",
+    "test": "tsx --test src/shared/scoring.test.ts src/shared/classroomWorkspace.test.ts src/shared/schoolRegistration.test.ts src/shared/plannerUtils.test.ts src/shared/timetableUtils.test.ts src/shared/workspaceRoles.test.ts server/phase3.test.ts server/production.test.ts server/hardening.test.ts server/school_onboarding.test.ts server/phase2_parity.test.ts server/phase4_monk_timetable.test.ts",
     "scan:secrets": "tsx server/bundle_scan.ts",
     "loadtest": "tsx server/loadtest.ts"
   },

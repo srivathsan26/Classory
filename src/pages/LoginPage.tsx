@@ -577,7 +577,7 @@ export const LoginPage: React.FC = () => {
                       <BookOpenCheck className="h-4 w-4" />
                     </span>
                     <div>
-                      <div className="font-semibold text-[var(--ink)]">3. Classrooms, Clay AI &amp; scheduled exams</div>
+                      <div className="font-semibold text-[var(--ink)]">3. Classrooms, Monk AI &amp; scheduled exams</div>
                       <p className="text-[var(--grey-text)] mt-0.5">
                         Subjects, daily practice quizzes, coding labs, and parent reports stay strictly isolated to your school.
                       </p>
@@ -883,7 +883,7 @@ export const LoginPage: React.FC = () => {
                         onChange={(e) => setAiEnabled(e.target.checked)}
                         className="rounded border-[var(--grey-border)]"
                       />
-                      <span>Clay AI Tutor</span>
+                      <span>Monk AI Tutor</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input

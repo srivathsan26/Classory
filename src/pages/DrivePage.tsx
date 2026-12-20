@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   Download,
@@ -7,11 +8,12 @@ import {
   Folder,
   FolderPlus,
   HardDrive,
-  Share2,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { classifyDriveFileForAi } from '../shared/workspaceRoles';
 import type { DriveFileItem, DriveFolder, DriveScope } from '../shared/types';
 
 interface DriveResponse {
@@ -29,7 +31,7 @@ export const DrivePage: React.FC = () => {
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const [scope, setScope] = useState<DriveScope>('school');
+  const [scope, setScope] = useState<DriveScope>(user?.role === 'student' ? 'personal' : 'school');
   const [activeFolderId, setActiveFolderId] = useState<string>('all');
 
   // New folder state
@@ -200,7 +202,7 @@ export const DrivePage: React.FC = () => {
           <p className="eyebrow text-[var(--teal-ink)]">School Storage · Signed URLs</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Classory Drive</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
-            Shared campus repository plus personal teacher workspace. Enforces per-tenant paths, 5 MB file limit, and safe MIME filtering.
+            Shared campus repository plus personal workspace. Enforces per-tenant paths, 5 MB file limit, and safe MIME filtering.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-card)] border border-[var(--grey-border)] px-3.5 py-2 text-xs font-semibold text-[var(--grey-text)]">
@@ -486,6 +488,15 @@ export const DrivePage: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          {classifyDriveFileForAi(file.mimeType, file.fileName) !== 'unsupported' && (
+                            <Link
+                              to={`/app/monk-ai?driveFileId=${encodeURIComponent(file.id)}`}
+                              className="inline-flex items-center gap-1 rounded-xl bg-[var(--teal-surface)] border border-[var(--teal-500)]/30 px-3 py-1.5 text-xs font-semibold text-[var(--teal-ink)] hover:opacity-90 whitespace-nowrap"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Use in Monk AI
+                            </Link>
+                          )}
                           <a
                             href={file.signedUrl}
                             download={file.fileName}

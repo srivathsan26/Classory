@@ -69,6 +69,7 @@ export const createMemberSchema = z.object({
   parentName: z.string().trim().max(120).optional().default(''),
   parentEmail: z.string().trim().email('Parent email must be valid.').optional().or(z.literal('')),
   studentEmail: z.string().trim().email('Student email must be valid.').optional().or(z.literal('')),
+  assignedClasses: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
 });
 
 export const memberCsvImportSchema = z.object({
@@ -165,6 +166,19 @@ export const clayAskSchema = z.object({
   question: z.string().trim().min(1, 'Please enter a valid question.').max(800, 'Question exceeds 800 characters.'),
 });
 
+export const monkAskSchema = z.object({
+  mode: z
+    .enum(['assignment_work', 'daily_quiz', 'chat', 'question_paper', 'quiz', 'teaching_material'])
+    .default('chat'),
+  prompt: z.string().trim().min(1, 'Please enter a prompt or question.').max(2500, 'Prompt exceeds 2500 characters.'),
+  subject: z.string().trim().max(80).optional().default(''),
+  chapter: z.string().trim().max(120).optional().default(''),
+  classLabel: z.string().trim().max(60).optional().default(''),
+  questionCount: z.coerce.number().int().min(1).max(20).optional().default(5),
+  durationMinutes: z.coerce.number().int().min(5).max(300).optional().default(45),
+  driveFileIds: z.array(z.string().trim().max(80)).max(5).optional().default([]),
+});
+
 export const lessonCreateSchema = z.object({
   subject: z.string().trim().min(1).max(80).default('Science'),
   chapter: z.string().trim().min(1).max(120).default('General'),
@@ -194,6 +208,7 @@ export const testGenerateSchema = z.object({
   sourceMaterial: z.string().max(8000).optional().default(''),
   questionTypes: z.array(z.enum(['mcq', 'multi_select', 'fill_blank', 'descriptive'])).min(1).max(4).optional(),
   count: z.coerce.number().int().min(2).max(10).default(4),
+  driveFileIds: z.array(z.string().trim().max(80)).max(5).optional().default([]),
 });
 
 export const publishTestSchema = z.object({
@@ -483,6 +498,7 @@ export const profileSettingsUpdateSchema = z.object({
   designation: z.string().trim().max(120).optional(),
   department: z.string().trim().max(120).optional(),
   subjectsTaught: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+  assignedClasses: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   preferences: z
     .object({
       emailNotifications: z.boolean().optional(),
@@ -504,3 +520,41 @@ export const notificationsReadSchema = z.object({
   notificationIds: z.array(z.string().trim().min(1).max(120)).max(200),
 });
 
+export const timetableEntrySchema = z.object({
+  classLabel: z.string().trim().max(60).optional().default(''),
+  weekday: z.string().trim().min(1, 'Weekday is required.').max(20),
+  periodNumber: z.coerce.number().int().min(1).max(16),
+  startTime: z.string().trim().min(3, 'Start time is required.').max(12),
+  endTime: z.string().trim().min(3, 'End time is required.').max(12),
+  subject: z.string().trim().min(1, 'Subject is required.').max(100),
+  teacherName: z.string().trim().max(120).optional().default(''),
+  room: z.string().trim().max(60).optional().default(''),
+});
+
+export const timetableImportSchema = z.object({
+  csv: z.string().trim().min(5, 'Paste or upload a valid CSV file.').max(500_000),
+  replaceExisting: z.boolean().optional().default(false),
+});
+
+export const tutoringCreateSchema = z.object({
+  studentId: z.string().trim().min(1, 'Student is required.').max(80),
+  subject: z.string().trim().min(1, 'Subject is required.').max(80),
+  topic: z.string().trim().min(2, 'Topic is required.').max(200),
+  scheduledFor: z.string().trim().min(4, 'Scheduled date/time is required.').max(60),
+  notes: z.string().trim().max(2000).optional().default(''),
+  generateAiStudyPlan: z.boolean().optional().default(false),
+});
+
+export const tutoringPatchSchema = z.object({
+  status: z.enum(['scheduled', 'completed', 'cancelled']).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  aiStudyPlan: z.string().trim().max(4000).optional(),
+  scheduledFor: z.string().trim().max(60).optional(),
+  topic: z.string().trim().min(2).max(200).optional(),
+});
+
+export const classroomSectionCreateSchema = z.object({
+  gradeLabel: z.string().trim().min(1, 'Grade is required.').max(40),
+  sectionLabel: z.string().trim().min(1, 'Section is required.').max(40),
+  subjectFocus: z.string().trim().max(100).optional().default('All Subjects'),
+});

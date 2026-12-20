@@ -52,7 +52,7 @@ const DEFAULT_SNIPPETS: Record<string, { lang: CodeLanguage; code: string }> = {
   },
   'index.html': {
     lang: 'javascript',
-    code: '<div class="card">\n  <h1>Clay AI Assistant</h1>\n  <p>Generates scaffolded unit tests.</p>\n</div>',
+    code: '<div class="card">\n  <h1>Monk AI Assistant</h1>\n  <p>Generates scaffolded unit tests.</p>\n</div>',
   },
 };
 
@@ -311,7 +311,7 @@ export const CodeLoopPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Middle Row: Clay writes the first draft (matching step_781_media_1.jpg) */}
+      {/* 2. Middle Row: Monk writes the first draft */}
       <div className="rounded-3xl border border-slate-200/90 dark:border-emerald-950/60 bg-white dark:bg-[#12211C] p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-xs">
@@ -319,10 +319,10 @@ export const CodeLoopPage: React.FC = () => {
           </div>
           <div>
             <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Clay writes the first draft
+              Monk writes the first draft
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Problem statements, starter code and assignment instructions, drafted by Clay — you review and publish.
+              Problem statements, starter code and assignment instructions, drafted by Monk — you review and publish.
             </p>
           </div>
         </div>
@@ -330,7 +330,7 @@ export const CodeLoopPage: React.FC = () => {
         <div className="rounded-2xl border border-slate-200/80 dark:border-emerald-950/60 bg-slate-50 dark:bg-emerald-950/20 px-4 py-2.5 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2 lg:max-w-md">
           <Bot className="h-4 w-4 text-purple-600 shrink-0" />
           <span className="italic truncate">
-            Clay is drafting… Given a sentence, return its longest word. If two words tie, return the one that appears first.
+            Monk is drafting… Given a sentence, return its longest word. If two words tie, return the one that appears first.
           </span>
         </div>
       </div>

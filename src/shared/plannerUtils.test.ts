@@ -106,3 +106,21 @@ test('computeCourseAnalytics aggregates totals, categories, visibility, and 12-m
   assert.equal(analytics.monthlyTrend[11]?.count, 2);
   assert.equal(analytics.monthlyTrend[10]?.count, 1);
 });
+
+test('planner summary and category helpers handle undefined or null items safely', () => {
+  const emptySummary = summarizeTodayPlanner(undefined, '2026-12-11');
+  assert.equal(emptySummary.eventsCount, 0);
+  assert.equal(emptySummary.tasksDueCount, 0);
+  assert.equal(emptySummary.deadlinesCount, 0);
+  assert.equal(emptySummary.nextUp, null);
+
+  const emptyCounts = computePlannerCategoryCounts(null, 'u1');
+  assert.deepEqual(emptyCounts, {
+    myEvents: 0,
+    myTasks: 0,
+    assignments: 0,
+    exams: 0,
+    sharedBySchool: 0,
+  });
+});
+

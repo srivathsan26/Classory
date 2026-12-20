@@ -115,6 +115,15 @@ export function clearSessionCookie(req: Request, res: Response): void {
 }
 
 function toUserProfile(row: typeof users.$inferSelect): UserProfile {
+  let assignedClasses: string[] = [];
+  try {
+    const parsed = JSON.parse(row.assignedClassesJson || '[]');
+    if (Array.isArray(parsed)) {
+      assignedClasses = parsed.map(String).filter(Boolean);
+    }
+  } catch {
+    assignedClasses = [];
+  }
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -126,6 +135,7 @@ function toUserProfile(row: typeof users.$inferSelect): UserProfile {
     streakDays: row.streakDays,
     linkedStudentId: row.linkedStudentId ?? undefined,
     emailVerified: Boolean(row.emailVerified),
+    assignedClasses,
   };
 }
 

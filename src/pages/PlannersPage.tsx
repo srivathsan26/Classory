@@ -68,7 +68,7 @@ export const PlannersPage: React.FC = () => {
     setError('');
     try {
       const res = await apiFetch<{ items: PlannerItem[] }>('/api/planners');
-      setItems(res.items);
+      setItems(Array.isArray(res?.items) ? res.items : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load planner.');
     } finally {
@@ -80,6 +80,8 @@ export const PlannersPage: React.FC = () => {
     void loadPlanner();
   }, [loadPlanner]);
 
+  const safeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
+
   const monthCells = useMemo(
     () => buildMonthGrid(cursorMonth.year, cursorMonth.month),
     [cursorMonth.year, cursorMonth.month]
@@ -90,15 +92,15 @@ export const PlannersPage: React.FC = () => {
     return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   }, [cursorMonth.year, cursorMonth.month]);
 
-  const todaySummary = useMemo(() => summarizeTodayPlanner(items, todayIso), [items, todayIso]);
+  const todaySummary = useMemo(() => summarizeTodayPlanner(safeItems, todayIso), [safeItems, todayIso]);
   const counts = useMemo(
-    () => computePlannerCategoryCounts(items, user?.id ?? ''),
-    [items, user?.id]
+    () => computePlannerCategoryCounts(safeItems, user?.id ?? ''),
+    [safeItems, user?.id]
   );
 
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    return safeItems.filter((item) => {
       if (item.kind === 'assignment' && !filters.assignments) return false;
       if (item.kind === 'exam' && !filters.exams) return false;
       if (item.kind === 'event') {
@@ -117,7 +119,7 @@ export const PlannersPage: React.FC = () => {
       }
       return true;
     });
-  }, [items, filters, searchQuery, user?.id]);
+  }, [safeItems, filters, searchQuery, user?.id]);
 
   const weekDates = useMemo(() => {
     const anchor = new Date(`${selectedDate}T00:00:00`);
@@ -291,7 +293,7 @@ export const PlannersPage: React.FC = () => {
               {monthCells.map((cell) => {
                 const isSelected = cell.dateIso === selectedDate;
                 const isToday = cell.dateIso === todayIso;
-                const hasItems = items.some((i) => i.scheduledDate === cell.dateIso);
+                const hasItems = safeItems.some((i) => i.scheduledDate === cell.dateIso);
                 return (
                   <button
                     key={cell.dateIso}

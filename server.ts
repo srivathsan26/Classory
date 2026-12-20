@@ -10,6 +10,7 @@ import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, pool } from './src/db/index.ts';
 import {
   classroomPosts,
+  classroomSections,
   clayMessages,
   codingProblems,
   courseProgress,
@@ -31,6 +32,8 @@ import {
   studentAlerts,
   tenants,
   tests,
+  timetableEntries,
+  tutoringSessions,
   users,
 } from './src/db/schema.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
@@ -51,6 +54,7 @@ import type { AuthenticatedRequest } from './server/auth.ts';
 import {
   getAllTenants,
   getClassroomPosts,
+  getClassroomSectionsForTenant,
   getClayMessages,
   getCoursesForTenantUser,
   getDailyPracticeQuestions,
@@ -63,11 +67,15 @@ import {
   getParentOverview,
   getPrincipalOverview,
   getQuestionsForTenant,
+  getStudentAnalytics,
   getStudentStanding,
   getStudentsForTenant,
+  getTeacherDashboardData,
   getTenantById,
   getTestByIdForTenant,
   getTestsForTenant,
+  getTimetableEntriesForUser,
+  getTutoringSessionsForTenant,
   hashPassword,
   invalidateTenantTestsCache,
   mapTenantRow,
@@ -89,9 +97,13 @@ import {
 } from './server/db_phase3.ts';
 import {
   askClayTutor,
+  askMonkStudent,
   checkAiRateLimit,
+  generateRemedialStudyPlanWithAi,
   generateTestQuestionsWithAi,
   gradeAnswerWithAi,
+  loadAuthorizedDriveDocsForAi,
+  runMonkTeacherTool,
 } from './server/gemini.ts';
 import { reportError, requestLoggerMiddleware } from './server/logger.ts';
 import {
@@ -122,6 +134,7 @@ import {
   brandingUpdateSchema,
   changePasswordSchema,
   classroomPostSchema,
+  classroomSectionCreateSchema,
   clayAskSchema,
   codeLoopProblemSchema,
   codeLoopRunSchema,
@@ -150,6 +163,7 @@ import {
   linkParentSchema,
   loginSchema,
   memberCsvImportSchema,
+  monkAskSchema,
   notificationsReadSchema,
   plannerItemCreateSchema,
   plannerItemPatchSchema,
@@ -167,6 +181,10 @@ import {
   skillTopicCreateSchema,
   skillTopicPatchSchema,
   testGenerateSchema,
+  timetableEntrySchema,
+  timetableImportSchema,
+  tutoringCreateSchema,
+  tutoringPatchSchema,
   validateBody,
   verifyEmailSchema,
 } from './server/validation.ts';
@@ -179,6 +197,14 @@ import {
   validateDriveUpload,
 } from './src/shared/scoring.ts';
 import { computeCourseAnalytics, computeSecuritySentinelScore } from './src/shared/plannerUtils.ts';
+import { parseTimetableCsv, validateTimetableEntryInput } from './src/shared/timetableUtils.ts';
+import { buildGradeSectionClassrooms, projectClassPerformanceRows } from './src/shared/workspaceRoles.ts';
+import {
+  buildExamReview,
+  canStudentAccessExam,
+  canStudentViewAnswerKeys,
+  sanitizeExamForStudent,
+} from './src/shared/examAccess.ts';
 import {
   canActorAssignRole,
   defaultClassLabelForRole,
@@ -193,6 +219,7 @@ import type {
   CourseChapter,
   CsvImportSummary,
   ExamSettings,
+  MonkAiMode,
   PlannerItem,
   ProctorEvent,
   ProctoringSnapshot,
@@ -1591,6 +1618,7 @@ app.post(
           passwordHash: hashPassword(rawPassword),
           role: parsed.role,
           classLabel: safeClassLabel,
+          assignedClassesJson: JSON.stringify(parsed.assignedClasses ?? []),
           streakDays: parsed.role === 'student' ? 1 : 0,
           linkedStudentId,
           emailVerified: Boolean(parsed.password),
@@ -2159,7 +2187,11 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
     const announcements = posts
       .filter((p) => p.kind === 'announcement')
       .slice(0, 5);
-    const nextExam = tenantTests.find((t) => t.published) ?? tenantTests[0];
+    const visibleExams =
+      user.role === 'student'
+        ? tenantTests.filter((t) => canStudentAccessExam(t, user.classLabel))
+        : tenantTests;
+    const nextExam = visibleExams.find((t) => t.published) ?? visibleExams[0];
 
     res.json({
       studentName: user.name,
@@ -2180,6 +2212,15 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
       rank: standing.rank,
       points: standing.points,
       leaderboard: standing.leaderboard.slice(0, 6),
+      classPerformance: projectClassPerformanceRows(
+        standing.leaderboard.map((row) => ({
+          id: row.userId,
+          name: row.name,
+          classLabel: row.classLabel,
+          streakDays: row.streakDays,
+          points: row.points,
+        }))
+      ).slice(0, 8),
       recentPractice: recentCompletions.map((c) => ({
         practiceDate: c.practiceDate,
         chapter: c.chapter,
@@ -2193,6 +2234,35 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
     res.status(500).json({ error: 'Failed to load student daily practice.' });
   }
 });
+
+// Student-scoped personal analytics ONLY (zero cross-student exposure)
+app.get('/api/student/analytics', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const data = await getStudentAnalytics(user.tenantId, user);
+    res.json(data);
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load student analytics.' });
+  }
+});
+
+// Teacher Dashboard overview
+app.get(
+  '/api/teacher/dashboard',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const data = await getTeacherDashboardData(user.tenantId, user);
+      res.json(data);
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load teacher dashboard.' });
+    }
+  }
+);
 
 app.post('/api/student/practice/submit', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const parsed = validateBody(practiceSubmitSchema, req, res);
@@ -2244,7 +2314,196 @@ app.post('/api/student/practice/submit', requireAuth, async (req: AuthenticatedR
   }
 });
 
-// Clay AI Tutor
+// Monk AI & legacy Clay AI compatibility routes
+app.get('/api/monk/history', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const [messages, tenantLessons, driveData] = await Promise.all([
+      getClayMessages(user.tenantId, user.id),
+      getLessonsForTenant(user.tenantId),
+      getDriveContents(user.tenantId, user),
+    ]);
+    res.json({
+      messages,
+      lessons: tenantLessons.map((l) => ({
+        id: l.id,
+        title: l.title,
+        subject: l.subject,
+        chapter: l.chapter,
+        classLabel: l.classLabel,
+      })),
+      driveFiles: driveData.files,
+    });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load Monk AI history.' });
+  }
+});
+
+app.delete('/api/monk/history', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    await db
+      .delete(clayMessages)
+      .where(and(eq(clayMessages.tenantId, user.tenantId), eq(clayMessages.userId, user.id)));
+    res.json({ ok: true });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to clear Monk AI history.' });
+  }
+});
+
+app.post('/api/monk/ask', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(monkAskSchema, req, res);
+  if (!parsed) return;
+
+  const user = req.authUser!;
+  const isStaff = ['teacher', 'principal', 'correspondent'].includes(user.role);
+  const teacherOnlyModes: MonkAiMode[] = ['question_paper', 'quiz', 'teaching_material'];
+
+  if (!isStaff && teacherOnlyModes.includes(parsed.mode)) {
+    res.status(403).json({
+      error: 'Question Paper, Quiz Builder, and Teaching Material modes are restricted to teachers and school staff.',
+    });
+    return;
+  }
+
+  try {
+    const tenant = await getTenantById(user.tenantId);
+    if (!tenant?.aiEnabled) {
+      res.status(403).json({ error: 'Monk AI is currently turned off by your school administrator.' });
+      return;
+    }
+
+    const allowed = await checkAiRateLimit(`monk:${user.tenantId}:${user.id}`);
+    if (!allowed) {
+      res.status(429).json({ error: 'Too many requests to Monk AI. Please wait a minute and try again.' });
+      return;
+    }
+
+    const [tenantLessons, history, driveDocs] = await Promise.all([
+      getLessonsForTenant(user.tenantId),
+      getClayMessages(user.tenantId, user.id),
+      loadAuthorizedDriveDocsForAi(user.tenantId, user, parsed.driveFileIds ?? []),
+    ]);
+
+    let answer = '';
+    let sourceLesson = '';
+    let quizQuestions: unknown;
+    let paperDraft: unknown;
+
+    if (isStaff && ['question_paper', 'quiz', 'teaching_material', 'chat'].includes(parsed.mode)) {
+      const result = await runMonkTeacherTool({
+        mode: parsed.mode as 'question_paper' | 'quiz' | 'teaching_material' | 'chat',
+        prompt: parsed.prompt,
+        teacherName: user.name,
+        classLabel: parsed.classLabel || user.classLabel || 'Class 10',
+        subject: parsed.subject || 'Science',
+        chapter: parsed.chapter || 'General',
+        questionCount: parsed.questionCount,
+        durationMinutes: parsed.durationMinutes,
+        lessons: tenantLessons,
+        driveDocs,
+        history,
+      });
+      answer = result.answer;
+      sourceLesson = result.sourceLesson;
+      paperDraft = result.paperDraft;
+    } else {
+      const result = await askMonkStudent({
+        mode: (parsed.mode === 'daily_quiz' || parsed.mode === 'assignment_work'
+          ? parsed.mode
+          : 'chat') as 'assignment_work' | 'daily_quiz' | 'chat',
+        prompt: parsed.prompt,
+        studentName: user.name,
+        classLabel: user.classLabel,
+        subject: parsed.subject,
+        chapter: parsed.chapter,
+        questionCount: parsed.questionCount,
+        lessons: tenantLessons,
+        driveDocs,
+        history,
+      });
+      answer = result.answer;
+      sourceLesson = result.sourceLesson;
+      quizQuestions = result.quizQuestions;
+    }
+
+    const now = new Date().toISOString();
+    const userMsgId = `cm_${crypto.randomUUID().slice(0, 8)}`;
+    const monkMsgId = `cm_${crypto.randomUUID().slice(0, 8)}`;
+
+    await db.insert(clayMessages).values([
+      {
+        id: userMsgId,
+        tenantId: user.tenantId,
+        userId: user.id,
+        role: 'student',
+        text: parsed.prompt,
+        sourceLesson: null,
+        createdAt: now,
+      },
+      {
+        id: monkMsgId,
+        tenantId: user.tenantId,
+        userId: user.id,
+        role: 'monk',
+        text: answer,
+        sourceLesson,
+        createdAt: new Date(Date.now() + 1).toISOString(),
+      },
+    ]);
+
+    res.json({
+      userMessage: {
+        id: userMsgId,
+        role: 'student',
+        text: parsed.prompt,
+        mode: parsed.mode,
+        driveFileIds: parsed.driveFileIds,
+        createdAt: now,
+      },
+      monkMessage: {
+        id: monkMsgId,
+        role: 'monk',
+        text: answer,
+        sourceLesson,
+        mode: parsed.mode,
+        driveFileIds: parsed.driveFileIds,
+        createdAt: now,
+      },
+      quizQuestions,
+      paperDraft,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'AI error';
+    if (msg === 'GEMINI_API_KEY_MISSING') {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+    if (msg === 'DRIVE_FILE_ACCESS_DENIED') {
+      res.status(403).json({ error: 'You do not have permission to read one or more selected Drive files.' });
+      return;
+    }
+    if (msg.startsWith('UNSUPPORTED_DRIVE_FILE:')) {
+      const fname = msg.split(':')[1] || 'file';
+      res.status(400).json({
+        error: `Selected Drive file "${fname}" cannot be parsed by Monk AI. Use PDF, plain text, markdown, CSV, JSON, or image files.`,
+      });
+      return;
+    }
+    if (msg.startsWith('MISSING_DRIVE_BLOB:')) {
+      res.status(404).json({ error: 'Selected Drive file contents could not be retrieved from storage.' });
+      return;
+    }
+    reportError(err, req);
+    res.status(502).json({ error: `Monk AI could not complete the request: ${msg}` });
+  }
+});
+
+// Legacy /api/clay/* compatibility endpoints
 app.get('/api/clay/history', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.authUser!;
@@ -2263,7 +2522,7 @@ app.get('/api/clay/history', requireAuth, async (req: AuthenticatedRequest, res:
     });
   } catch (err) {
     reportError(err, req);
-    res.status(500).json({ error: 'Failed to load Clay AI history.' });
+    res.status(500).json({ error: 'Failed to load Monk AI history.' });
   }
 });
 
@@ -2276,7 +2535,7 @@ app.delete('/api/clay/history', requireAuth, async (req: AuthenticatedRequest, r
     res.json({ ok: true });
   } catch (err) {
     reportError(err, req);
-    res.status(500).json({ error: 'Failed to clear Clay AI history.' });
+    res.status(500).json({ error: 'Failed to clear Monk AI history.' });
   }
 });
 
@@ -2288,13 +2547,13 @@ app.post('/api/clay/ask', requireAuth, async (req: AuthenticatedRequest, res: Re
   try {
     const tenant = await getTenantById(user.tenantId);
     if (!tenant?.aiEnabled) {
-      res.status(403).json({ error: 'Clay AI is currently turned off by your school administrator.' });
+      res.status(403).json({ error: 'Monk AI is currently turned off by your school administrator.' });
       return;
     }
 
     const allowed = await checkAiRateLimit(`clay:${user.tenantId}:${user.id}`);
     if (!allowed) {
-      res.status(429).json({ error: 'Too many requests to Clay AI. Please wait a minute and try again.' });
+      res.status(429).json({ error: 'Too many requests to Monk AI. Please wait a minute and try again.' });
       return;
     }
 
@@ -2308,7 +2567,10 @@ app.post('/api/clay/ask', requireAuth, async (req: AuthenticatedRequest, res: Re
       studentName: user.name,
       classLabel: user.classLabel,
       lessons: tenantLessons,
-      history,
+      history: history.map((m) => ({
+        role: m.role === 'student' || m.role === 'user' ? 'student' : 'clay',
+        text: m.text,
+      })),
     });
 
     const now = new Date().toISOString();
@@ -2329,7 +2591,7 @@ app.post('/api/clay/ask', requireAuth, async (req: AuthenticatedRequest, res: Re
         id: clayMsgId,
         tenantId: user.tenantId,
         userId: user.id,
-        role: 'clay',
+        role: 'monk',
         text: answer,
         sourceLesson,
         createdAt: new Date(Date.now() + 1).toISOString(),
@@ -2338,7 +2600,7 @@ app.post('/api/clay/ask', requireAuth, async (req: AuthenticatedRequest, res: Re
 
     res.json({
       studentMessage: { id: studentMsgId, role: 'student', text: parsed.question, createdAt: now },
-      clayMessage: { id: clayMsgId, role: 'clay', text: answer, sourceLesson, createdAt: now },
+      clayMessage: { id: clayMsgId, role: 'monk', text: answer, sourceLesson, createdAt: now },
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'AI error';
@@ -2349,11 +2611,11 @@ app.post('/api/clay/ask', requireAuth, async (req: AuthenticatedRequest, res: Re
       return;
     }
     reportError(err, req);
-    res.status(502).json({ error: `Clay AI could not complete the request: ${msg}` });
+    res.status(502).json({ error: `Monk AI could not complete the request: ${msg}` });
   }
 });
 
-// Teacher Lessons (source grounding for Clay AI & imports)
+// Teacher Lessons (source grounding for Monk AI & imports)
 app.get('/api/teacher/lessons', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const tenantLessons = await getLessonsForTenant(req.authUser!.tenantId);
@@ -2396,16 +2658,37 @@ app.post(
   }
 );
 
-// Question Bank CRUD (tenant isolated)
-app.get('/api/teacher/questions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// Question Bank CRUD (staff) + read-only practice view (student)
+app.get('/api/student/questions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const qs = await getQuestionsForTenant(req.authUser!.tenantId);
-    res.json({ questions: qs });
+    const user = req.authUser!;
+    const [qs, tenantTests] = await Promise.all([
+      getQuestionsForTenant(user.tenantId),
+      getTestsForTenant(user.tenantId),
+    ]);
+    const restrictedQuestionIds = new Set(tenantTests.flatMap((t) => t.questionIds));
+    const safePracticeQuestions = qs.filter((q) => !restrictedQuestionIds.has(q.id));
+    res.json({ questions: safePracticeQuestions });
   } catch (err) {
     reportError(err, req);
-    res.status(500).json({ error: 'Failed to load question bank.' });
+    res.status(500).json({ error: 'Failed to load practice question bank.' });
   }
 });
+
+app.get(
+  '/api/teacher/questions',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const qs = await getQuestionsForTenant(req.authUser!.tenantId);
+      res.json({ questions: qs });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load question bank.' });
+    }
+  }
+);
 
 app.post(
   '/api/teacher/questions',
@@ -2514,15 +2797,20 @@ app.delete(
 );
 
 // AI Test Generator & Published Tests
-app.get('/api/teacher/tests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const allTests = await getTestsForTenant(req.authUser!.tenantId);
-    res.json({ tests: allTests });
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to load tests.' });
+app.get(
+  '/api/teacher/tests',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const allTests = await getTestsForTenant(req.authUser!.tenantId);
+      res.json({ tests: allTests });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load tests.' });
+    }
   }
-});
+);
 
 app.post(
   '/api/teacher/tests/generate',
@@ -2547,6 +2835,7 @@ app.post(
       }
 
       const safeTypes: QuestionType[] = parsed.questionTypes ?? ['mcq', 'fill_blank', 'descriptive'];
+      const driveDocs = await loadAuthorizedDriveDocsForAi(user.tenantId, user, parsed.driveFileIds ?? []);
       const drafts = await generateTestQuestionsWithAi({
         subject: parsed.subject,
         chapter: parsed.chapter,
@@ -2554,6 +2843,7 @@ app.post(
         sourceMaterial: parsed.sourceMaterial.slice(0, 6000),
         questionTypes: safeTypes,
         count: parsed.count,
+        driveDocs,
       });
       res.json({ drafts });
     } catch (err) {
@@ -2561,6 +2851,17 @@ app.post(
       if (msg === 'GEMINI_API_KEY_MISSING') {
         res.status(503).json({
           error: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets.',
+        });
+        return;
+      }
+      if (msg === 'DRIVE_FILE_ACCESS_DENIED') {
+        res.status(403).json({ error: 'You do not have permission to read one or more selected Drive files.' });
+        return;
+      }
+      if (msg.startsWith('UNSUPPORTED_DRIVE_FILE:')) {
+        const fname = msg.split(':')[1] || 'file';
+        res.status(400).json({
+          error: `Selected Drive file "${fname}" cannot be parsed. Use PDF, plain text, markdown, CSV, JSON, or image files.`,
         });
         return;
       }
@@ -2748,11 +3049,11 @@ app.post(
   }
 );
 
-// Classrooms (Announcements, Assignments, Doubt Corner)
+// Classrooms (Grade & Section Hubs, Announcements, Assignments, Doubt Corner)
 app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.authUser!;
-    const [posts, tenantLessons, bankQuestions, tenantTests, completions, examAttempts] =
+    const [posts, tenantLessons, bankQuestions, tenantTests, completions, examAttempts, students, customSections] =
       await Promise.all([
         getClassroomPosts(user.tenantId),
         getLessonsForTenant(user.tenantId),
@@ -2772,6 +3073,8 @@ app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: R
         user.role === 'student'
           ? getExamAttemptsForTenant(user.tenantId, user.id)
           : getExamAttemptsForTenant(user.tenantId),
+        getStudentsForTenant(user.tenantId),
+        getClassroomSectionsForTenant(user.tenantId),
       ]);
 
     const activeExamQuestionIds = new Set(tenantTests.flatMap((t) => t.questionIds));
@@ -2790,7 +3093,29 @@ app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: R
         explanation: q.explanation,
       }));
 
+    const sections = buildGradeSectionClassrooms({
+      role: user.role,
+      userName: user.name,
+      userClassLabel: user.classLabel || '',
+      assignedClasses: user.assignedClasses,
+      customSections: customSections.map((s) => ({
+        id: s.id,
+        gradeLabel: s.gradeLabel,
+        sectionLabel: s.sectionLabel,
+        displayName: s.classLabel,
+        subjectFocus: s.subjectFocus,
+        teacherName: s.createdBy,
+      })),
+      tenantStudents: students,
+      posts,
+      tests:
+        user.role === 'student'
+          ? tenantTests.filter((t) => canStudentAccessExam(t, user.classLabel))
+          : tenantTests,
+    });
+
     res.json({
+      sections,
       posts,
       lessons: tenantLessons,
       pyqQuestions: safeBankPyqs,
@@ -2807,6 +3132,69 @@ app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: R
     res.status(500).json({ error: 'Failed to load classrooms.' });
   }
 });
+
+app.post(
+  '/api/classrooms/sections',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(classroomSectionCreateSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const gradeTrim = parsed.gradeLabel.trim();
+      const secTrim = parsed.sectionLabel.trim();
+      const gradeNumMatch = gradeTrim.match(/(\d{1,2})/);
+      const secCharMatch = secTrim.match(/([A-Za-z0-9]+)$/);
+      const classLabel =
+        gradeNumMatch && secCharMatch
+          ? `Class ${gradeNumMatch[1]}${secCharMatch[1].toUpperCase()}`
+          : `${gradeTrim} ${secTrim}`.trim();
+
+      const id = `csec_${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+      await db.insert(classroomSections).values({
+        id,
+        tenantId: user.tenantId,
+        gradeLabel: gradeTrim,
+        sectionLabel: secTrim,
+        classLabel,
+        subjectFocus: parsed.subjectFocus || 'All Subjects',
+        createdBy: user.name,
+        createdAt: now,
+      });
+
+      const [students, posts, customSections, tenantTests] = await Promise.all([
+        getStudentsForTenant(user.tenantId),
+        getClassroomPosts(user.tenantId),
+        getClassroomSectionsForTenant(user.tenantId),
+        getTestsForTenant(user.tenantId),
+      ]);
+      const sections = buildGradeSectionClassrooms({
+        role: user.role,
+        userName: user.name,
+        userClassLabel: user.classLabel || '',
+        assignedClasses: user.assignedClasses,
+        customSections: customSections.map((s) => ({
+          id: s.id,
+          gradeLabel: s.gradeLabel,
+          sectionLabel: s.sectionLabel,
+          displayName: s.classLabel,
+          subjectFocus: s.subjectFocus,
+          teacherName: s.createdBy,
+        })),
+        tenantStudents: students,
+        posts,
+        tests: tenantTests,
+      });
+      res.status(201).json({ id, classLabel, sections });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to create classroom section.' });
+    }
+  }
+);
 
 app.post('/api/classrooms/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const parsed = validateBody(classroomPostSchema, req, res);
@@ -2849,14 +3237,9 @@ app.get('/api/exams', requireAuth, async (req: AuthenticatedRequest, res: Respon
 
     const sanitizedTests =
       user.role === 'student'
-        ? allTests.map((t) => ({
-            ...t,
-            questions: t.questions.map((q) => ({
-              ...q,
-              correctAnswer: '',
-              explanation: '',
-            })),
-          }))
+        ? allTests
+            .filter((t) => canStudentAccessExam(t, user.classLabel))
+            .map((t) => sanitizeExamForStudent(t))
         : allTests;
 
     res.json({ exams: sanitizedTests, attempts });
@@ -2955,6 +3338,16 @@ app.get('/api/exams/:id/draft', requireAuth, async (req: AuthenticatedRequest, r
   try {
     const user = req.authUser!;
     const examId = String(req.params.id);
+    const exam = await getTestByIdForTenant(user.tenantId, examId);
+    if (!exam) {
+      res.status(404).json({ error: 'Exam not found in your school.' });
+      return;
+    }
+    if (user.role === 'student' && !canStudentAccessExam(exam, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
+      return;
+    }
+
     const draftId = `draft_${examId}_${user.id}`;
     const rows = await db
       .select()
@@ -2994,6 +3387,10 @@ app.put('/api/exams/:id/draft', requireAuth, async (req: AuthenticatedRequest, r
 
     if (!examExists) {
       res.status(404).json({ error: 'Exam not found in your school.' });
+      return;
+    }
+    if (user.role === 'student' && !canStudentAccessExam(examExists, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
       return;
     }
 
@@ -3042,6 +3439,11 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       res.status(404).json({ error: 'Exam not found in your school.' });
       return;
     }
+    if (user.role === 'student' && !canStudentAccessExam(exam, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
+      return;
+    }
+    const includeAnswerKeys = user.role !== 'student' || canStudentViewAnswerKeys(exam);
 
     const idempotencyKey = parsed.idempotencyKey?.trim() || '';
     if (idempotencyKey) {
@@ -3061,18 +3463,17 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       if (existingAttRows[0]) {
         const prev = existingAttRows[0];
         const prevAnswers = JSON.parse(prev.answersJson || '{}') as Record<string, string>;
-        const review = exam.questions.map((q) => {
-          const given = (prevAnswers[q.id] ?? '').trim();
-          return {
-            questionId: q.id,
-            prompt: q.prompt,
-            givenAnswer: given,
-            correctAnswer: q.correctAnswer,
-            isCorrect: Boolean(given) && given.toLowerCase() === q.correctAnswer.trim().toLowerCase(),
-            explanation: q.explanation,
-          };
-        });
+        const review = buildExamReview(exam.questions, prevAnswers, includeAnswerKeys);
         const attempts = await getExamAttemptsForTenant(user.tenantId, user.role === 'student' ? user.id : undefined);
+        let parsedSectionScores: Array<{ sectionTitle: string; earned: number; total: number }> = [];
+        try {
+          const rawScores = JSON.parse(prev.sectionScoresJson || '[]');
+          if (Array.isArray(rawScores)) {
+            parsedSectionScores = rawScores;
+          }
+        } catch {
+          parsedSectionScores = [];
+        }
         res.status(200).json({
           idempotentReplay: true,
           attempt: {
@@ -3087,7 +3488,7 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
             correctCount: prev.correctCount,
             wrongCount: prev.wrongCount,
             tabSwitches: prev.tabSwitches,
-            sectionScores: JSON.parse(prev.sectionScoresJson || '[]'),
+            sectionScores: parsedSectionScores,
             submittedAt: prev.submittedAt,
           },
           review,
@@ -3151,17 +3552,7 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       getExamAttemptsForTenant(user.tenantId, user.role === 'student' ? user.id : undefined),
     ]);
 
-    const review = exam.questions.map((q) => {
-      const given = (safeAnswers[q.id] ?? '').trim();
-      return {
-        questionId: q.id,
-        prompt: q.prompt,
-        givenAnswer: given,
-        correctAnswer: q.correctAnswer,
-        isCorrect: Boolean(given) && given.toLowerCase() === q.correctAnswer.trim().toLowerCase(),
-        explanation: q.explanation,
-      };
-    });
+    const review = buildExamReview(exam.questions, safeAnswers, includeAnswerKeys);
     res.status(201).json({
       idempotentReplay: false,
       attempt: {
@@ -4371,6 +4762,9 @@ app.get('/api/planners', requireAuth, async (req: AuthenticatedRequest, res: Res
     }));
 
     for (const t of tenantTests) {
+      if (user.role === 'student' && !canStudentAccessExam(t, user.classLabel)) {
+        continue;
+      }
       let startAt = '';
       try {
         const s = JSON.parse(t.settingsJson || '{}') as { startAt?: string };
@@ -4735,6 +5129,7 @@ app.get('/api/profile/settings', requireAuth, async (req: AuthenticatedRequest, 
       designation: row.designation ?? '',
       department: row.department ?? '',
       subjectsTaught: JSON.parse(row.subjectsTaughtJson || '[]') as string[],
+      assignedClasses: JSON.parse(row.assignedClassesJson || '[]') as string[],
       preferences: parseUserPreferences(row.preferencesJson),
       securityScore: security.score,
       securityChecks: security.checks,
@@ -4785,6 +5180,9 @@ app.put('/api/profile/settings', requireAuth, async (req: AuthenticatedRequest, 
         subjectsTaughtJson: parsed.subjectsTaught
           ? JSON.stringify(parsed.subjectsTaught)
           : existing.subjectsTaughtJson,
+        assignedClassesJson: parsed.assignedClasses
+          ? JSON.stringify(parsed.assignedClasses)
+          : existing.assignedClassesJson,
         preferencesJson: JSON.stringify(nextPrefs),
       })
       .where(and(eq(users.id, authUser.id), eq(users.tenantId, authUser.tenantId)))
@@ -4798,6 +5196,7 @@ app.put('/api/profile/settings', requireAuth, async (req: AuthenticatedRequest, 
       designation: updated.designation,
       department: updated.department,
       subjectsTaught: JSON.parse(updated.subjectsTaughtJson || '[]') as string[],
+      assignedClasses: JSON.parse(updated.assignedClassesJson || '[]') as string[],
       preferences: parseUserPreferences(updated.preferencesJson),
     });
   } catch (err) {
@@ -5004,15 +5403,17 @@ app.get('/api/notifications', requireAuth, async (req: AuthenticatedRequest, res
         read: readSet.has(`notif_alert_${a.id}`),
         href: '/app/analytics',
       })),
-      ...tenantTests.map((t) => ({
-        id: `notif_test_${t.id}`,
-        kind: 'exam' as const,
-        title: `Exam ready: ${t.title}`,
-        body: `${t.classLabel} · ${t.subject} (${t.durationMinutes} min)`,
-        createdAt: t.createdAt,
-        read: readSet.has(`notif_test_${t.id}`),
-        href: '/app/exams',
-      })),
+      ...tenantTests
+        .filter((t) => user.role !== 'student' || canStudentAccessExam(t, user.classLabel))
+        .map((t) => ({
+          id: `notif_test_${t.id}`,
+          kind: 'exam' as const,
+          title: `Exam ready: ${t.title}`,
+          body: `${t.classLabel} · ${t.subject} (${t.durationMinutes} min)`,
+          createdAt: t.createdAt,
+          read: readSet.has(`notif_test_${t.id}`),
+          href: '/app/exams',
+        })),
       ...upcomingPlanner.map((pl) => ({
         id: `notif_pln_${pl.id}`,
         kind: 'planner' as const,
@@ -5056,6 +5457,355 @@ app.post('/api/notifications/read', requireAuth, async (req: AuthenticatedReques
     res.status(500).json({ error: 'Failed to mark notifications as read.' });
   }
 });
+
+// Timetable CRUD & CSV Import
+app.get('/api/timetable', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const entries = await getTimetableEntriesForUser(user.tenantId, user);
+    res.json({ entries });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to load timetable.' });
+  }
+});
+
+app.post('/api/timetable', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(timetableEntrySchema, req, res);
+  if (!parsed) return;
+
+  const validated = validateTimetableEntryInput({
+    weekday: parsed.weekday,
+    periodNumber: parsed.periodNumber,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    subject: parsed.subject,
+    teacherName: parsed.teacherName,
+    room: parsed.room,
+    classLabel: parsed.classLabel,
+  });
+
+  if (validated.valid === false) {
+    res.status(400).json({ error: validated.error || 'Invalid timetable entry.' });
+    return;
+  }
+
+  try {
+    const user = req.authUser!;
+    const id = `tt_${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+    await db.insert(timetableEntries).values({
+      id,
+      tenantId: user.tenantId,
+      userId: user.id,
+      classLabel: validated.entry.classLabel || user.classLabel || '',
+      weekday: validated.entry.weekday,
+      periodNumber: validated.entry.periodNumber,
+      startTime: validated.entry.startTime,
+      endTime: validated.entry.endTime,
+      subject: validated.entry.subject,
+      teacherName: validated.entry.teacherName,
+      room: validated.entry.room,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const entries = await getTimetableEntriesForUser(user.tenantId, user);
+    res.status(201).json({ id, entries });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to save timetable slot.' });
+  }
+});
+
+app.put('/api/timetable/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(timetableEntrySchema, req, res);
+  if (!parsed) return;
+
+  const validated = validateTimetableEntryInput({
+    weekday: parsed.weekday,
+    periodNumber: parsed.periodNumber,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    subject: parsed.subject,
+    teacherName: parsed.teacherName,
+    room: parsed.room,
+    classLabel: parsed.classLabel,
+  });
+
+  if (validated.valid === false) {
+    res.status(400).json({ error: validated.error || 'Invalid timetable entry.' });
+    return;
+  }
+
+  try {
+    const user = req.authUser!;
+    const entryId = String(req.params.id);
+    const rows = await db
+      .select()
+      .from(timetableEntries)
+      .where(and(eq(timetableEntries.id, entryId), eq(timetableEntries.tenantId, user.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Timetable entry not found.' });
+      return;
+    }
+
+    const isStaff = ['teacher', 'principal', 'correspondent'].includes(user.role);
+    if (existing.userId !== user.id && !(existing.userId === 'school' && isStaff)) {
+      res.status(403).json({ error: 'You can only edit your own timetable slots.' });
+      return;
+    }
+
+    await db
+      .update(timetableEntries)
+      .set({
+        classLabel: validated.entry.classLabel || existing.classLabel,
+        weekday: validated.entry.weekday,
+        periodNumber: validated.entry.periodNumber,
+        startTime: validated.entry.startTime,
+        endTime: validated.entry.endTime,
+        subject: validated.entry.subject,
+        teacherName: validated.entry.teacherName,
+        room: validated.entry.room,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(and(eq(timetableEntries.id, entryId), eq(timetableEntries.tenantId, user.tenantId)));
+
+    const entries = await getTimetableEntriesForUser(user.tenantId, user);
+    res.json({ entries });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to update timetable slot.' });
+  }
+});
+
+app.delete('/api/timetable/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.authUser!;
+    const entryId = String(req.params.id);
+    const rows = await db
+      .select()
+      .from(timetableEntries)
+      .where(and(eq(timetableEntries.id, entryId), eq(timetableEntries.tenantId, user.tenantId)));
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Timetable entry not found.' });
+      return;
+    }
+    const isStaff = ['teacher', 'principal', 'correspondent'].includes(user.role);
+    if (existing.userId !== user.id && !(existing.userId === 'school' && isStaff)) {
+      res.status(403).json({ error: 'You can only delete your own timetable slots.' });
+      return;
+    }
+
+    await db
+      .delete(timetableEntries)
+      .where(and(eq(timetableEntries.id, entryId), eq(timetableEntries.tenantId, user.tenantId)));
+    const entries = await getTimetableEntriesForUser(user.tenantId, user);
+    res.json({ ok: true, entries });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to delete timetable slot.' });
+  }
+});
+
+app.post('/api/timetable/import', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = validateBody(timetableImportSchema, req, res);
+  if (!parsed) return;
+
+  const csvResult = parseTimetableCsv(parsed.csv);
+  if (csvResult.errors.length > 0 || csvResult.entries.length === 0) {
+    res.status(400).json({
+      error: csvResult.errors[0]?.message || 'No valid timetable rows found in CSV.',
+      errors: csvResult.errors,
+      validRows: csvResult.entries,
+    });
+    return;
+  }
+
+  try {
+    const user = req.authUser!;
+    const now = new Date().toISOString();
+
+    if (parsed.replaceExisting) {
+      await db
+        .delete(timetableEntries)
+        .where(and(eq(timetableEntries.tenantId, user.tenantId), eq(timetableEntries.userId, user.id)));
+    }
+
+    const toInsert = csvResult.entries.map((row) => ({
+      id: `tt_${crypto.randomUUID().slice(0, 8)}`,
+      tenantId: user.tenantId,
+      userId: user.id,
+      classLabel: row.classLabel || user.classLabel || '',
+      weekday: row.weekday,
+      periodNumber: row.periodNumber,
+      startTime: row.startTime,
+      endTime: row.endTime,
+      subject: row.subject,
+      teacherName: row.teacherName,
+      room: row.room,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    await db.insert(timetableEntries).values(toInsert);
+    const entries = await getTimetableEntriesForUser(user.tenantId, user);
+    res.status(201).json({ importedCount: toInsert.length, entries });
+  } catch (err) {
+    reportError(err, req);
+    res.status(500).json({ error: 'Failed to import timetable CSV.' });
+  }
+});
+
+// Teacher Tutoring Sessions & Remedial Study Plans
+app.get(
+  '/api/teacher/tutoring',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const [sessions, students, analytics] = await Promise.all([
+        getTutoringSessionsForTenant(user.tenantId),
+        getStudentsForTenant(user.tenantId),
+        getDeepAnalytics(user.tenantId),
+      ]);
+      res.json({
+        sessions,
+        students,
+        earlyWarningStudents: analytics.earlyWarningList,
+      });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load tutoring sessions.' });
+    }
+  }
+);
+
+app.post(
+  '/api/teacher/tutoring',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(tutoringCreateSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const studentRows = await db
+        .select()
+        .from(users)
+        .where(
+          and(
+            eq(users.id, parsed.studentId),
+            eq(users.tenantId, user.tenantId),
+            eq(users.role, 'student')
+          )
+        );
+      const student = studentRows[0];
+      if (!student) {
+        res.status(404).json({ error: 'Student not found in your school.' });
+        return;
+      }
+
+      let aiStudyPlan = '';
+      if (parsed.generateAiStudyPlan) {
+        const tenant = await getTenantById(user.tenantId);
+        if (!tenant?.aiEnabled) {
+          res.status(403).json({ error: 'Monk AI is turned off by your school administrator.' });
+          return;
+        }
+        try {
+          aiStudyPlan = await generateRemedialStudyPlanWithAi({
+            studentName: student.name,
+            classLabel: student.classLabel || 'Student',
+            subject: parsed.subject,
+            topic: parsed.topic,
+            notes: parsed.notes,
+          });
+        } catch (aiErr) {
+          const msg = aiErr instanceof Error ? aiErr.message : 'AI error';
+          if (msg === 'GEMINI_API_KEY_MISSING') {
+            res.status(503).json({
+              error: 'Gemini API key is not configured on the server. Uncheck AI study plan or add GEMINI_API_KEY.',
+            });
+            return;
+          }
+          throw aiErr;
+        }
+      }
+
+      const id = `tut_${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+      await db.insert(tutoringSessions).values({
+        id,
+        tenantId: user.tenantId,
+        studentId: student.id,
+        studentName: student.name,
+        teacherId: user.id,
+        teacherName: user.name,
+        classLabel: student.classLabel || 'General',
+        subject: parsed.subject,
+        topic: parsed.topic,
+        scheduledFor: parsed.scheduledFor,
+        status: 'scheduled',
+        notes: parsed.notes || '',
+        aiStudyPlan,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const sessions = await getTutoringSessionsForTenant(user.tenantId);
+      res.status(201).json({ id, sessions });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to schedule tutoring session.' });
+    }
+  }
+);
+
+app.patch(
+  '/api/teacher/tutoring/:id',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = validateBody(tutoringPatchSchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const user = req.authUser!;
+      const sessionId = String(req.params.id);
+      const rows = await db
+        .select()
+        .from(tutoringSessions)
+        .where(and(eq(tutoringSessions.id, sessionId), eq(tutoringSessions.tenantId, user.tenantId)));
+      const existing = rows[0];
+      if (!existing) {
+        res.status(404).json({ error: 'Tutoring session not found.' });
+        return;
+      }
+
+      await db
+        .update(tutoringSessions)
+        .set({
+          status: parsed.status ?? existing.status,
+          notes: typeof parsed.notes === 'string' ? parsed.notes : existing.notes,
+          aiStudyPlan: typeof parsed.aiStudyPlan === 'string' ? parsed.aiStudyPlan : existing.aiStudyPlan,
+          scheduledFor: parsed.scheduledFor ?? existing.scheduledFor,
+          topic: parsed.topic ?? existing.topic,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(and(eq(tutoringSessions.id, sessionId), eq(tutoringSessions.tenantId, user.tenantId)));
+
+      const sessions = await getTutoringSessionsForTenant(user.tenantId);
+      res.json({ sessions });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to update tutoring session.' });
+    }
+  }
+);
 
 // Global Express error handler (handles CORS rejections and unexpected errors safely)
 app.use((err: Error & { status?: number }, req: Request, res: Response, _next: NextFunction) => {

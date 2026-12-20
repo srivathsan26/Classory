@@ -25,9 +25,9 @@ interface ExamSubmitResponse {
     questionId: string;
     prompt: string;
     givenAnswer: string;
-    correctAnswer: string;
-    isCorrect: boolean;
-    explanation: string;
+    correctAnswer?: string;
+    isCorrect?: boolean;
+    explanation?: string;
   }>;
   attempts: ExamAttemptSummary[];
 }
@@ -701,7 +701,7 @@ export const ExamRunnerPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {result.attempt.sectionScores.map((sec) => (
+            {(Array.isArray(result.attempt?.sectionScores) ? result.attempt.sectionScores : []).map((sec) => (
               <div key={sec.sectionTitle} className="rounded-xl bg-[var(--grey-50)] p-3.5 text-xs">
                 <div className="font-semibold">{sec.sectionTitle}</div>
                 <div className="mt-1 text-base font-bold text-[var(--teal-ink)] tabular-nums">
@@ -712,34 +712,46 @@ export const ExamRunnerPage: React.FC = () => {
           </div>
 
           <div className="space-y-2.5">
-            {result.review.map((item, idx) => (
-              <div
-                key={item.questionId}
-                className={`rounded-xl border p-3.5 text-xs ${
-                  item.isCorrect
-                    ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)]'
-                    : 'border-[var(--red)]/25 bg-[var(--red-50)]/60'
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  {item.isCorrect ? (
-                    <CheckCircle2 className="h-4 w-4 text-[var(--teal-ink)] shrink-0 mt-0.5" />
-                  ) : (
-                    <XCircle className="h-4 w-4 text-[var(--red)] shrink-0 mt-0.5" />
-                  )}
-                  <div>
-                    <div className="font-semibold text-[var(--ink)]">
-                      {idx + 1}. {item.prompt}
+            {(Array.isArray(result.review) ? result.review : []).map((item, idx) => {
+              const hasCorrectness = typeof item.isCorrect === 'boolean';
+              return (
+                <div
+                  key={item.questionId}
+                  className={`rounded-xl border p-3.5 text-xs ${
+                    !hasCorrectness
+                      ? 'border-[var(--line)] bg-[var(--grey-50)]'
+                      : item.isCorrect
+                        ? 'border-[var(--teal-500)]/30 bg-[var(--teal-surface)]'
+                        : 'border-[var(--red)]/25 bg-[var(--red-50)]/60'
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {hasCorrectness &&
+                      (item.isCorrect ? (
+                        <CheckCircle2 className="h-4 w-4 text-[var(--teal-ink)] shrink-0 mt-0.5" />
+                      ) : (
+                        <XCircle className="h-4 w-4 text-[var(--red)] shrink-0 mt-0.5" />
+                      ))}
+                    <div>
+                      <div className="font-semibold text-[var(--ink)]">
+                        {idx + 1}. {item.prompt}
+                      </div>
+                      <div className="mt-1 text-[var(--grey-text)]">
+                        Your answer: <strong>{item.givenAnswer || 'Skipped'}</strong>
+                        {hasCorrectness && item.correctAnswer !== undefined && (
+                          <>
+                            {' '}· Correct: <strong className="text-[var(--teal-ink)]">{item.correctAnswer}</strong>
+                          </>
+                        )}
+                      </div>
+                      {hasCorrectness && item.explanation && (
+                        <div className="mt-1 text-[var(--grey-text)]">{item.explanation}</div>
+                      )}
                     </div>
-                    <div className="mt-1 text-[var(--grey-text)]">
-                      Your answer: <strong>{item.givenAnswer || 'Skipped'}</strong> · Correct:{' '}
-                      <strong className="text-[var(--teal-ink)]">{item.correctAnswer}</strong>
-                    </div>
-                    {item.explanation && <div className="mt-1 text-[var(--grey-text)]">{item.explanation}</div>}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

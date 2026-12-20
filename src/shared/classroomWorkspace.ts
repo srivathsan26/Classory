@@ -199,3 +199,27 @@ export function buildTodayTasks(params: {
     },
   ];
 }
+
+export interface ExamAttemptFilterable {
+  testTitle?: string | null;
+  sectionScores?: Array<{ sectionTitle?: string | null } | null | undefined> | null;
+}
+
+export function filterSubjectExamAttempts<T extends ExamAttemptFilterable>(
+  examAttempts: readonly (T | null | undefined)[] | null | undefined,
+  subjectKey: SubjectKey
+): T[] {
+  if (!Array.isArray(examAttempts)) return [];
+  return examAttempts.filter((attempt): attempt is T => {
+    if (!attempt) return false;
+    if (matchSubjectKey(attempt.testTitle ?? '') === subjectKey) return true;
+    return (
+      Array.isArray(attempt.sectionScores) &&
+      attempt.sectionScores.some(
+        (sec: { sectionTitle?: string | null } | null | undefined) =>
+          Boolean(sec) && matchSubjectKey(sec?.sectionTitle ?? '') === subjectKey
+      )
+    );
+  });
+}
+

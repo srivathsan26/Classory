@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { GraduationCap } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -9,7 +9,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BrandingAdminPage } from './pages/BrandingAdminPage';
 import { ClassroomsPage } from './pages/ClassroomsPage';
-import { ClayAiPage } from './pages/ClayAiPage';
 import { CodeLoopPage } from './pages/CodeLoopPage';
 import { ComingNextPage } from './pages/ComingNextPage';
 import { CoursesPage } from './pages/CoursesPage';
@@ -19,6 +18,7 @@ import { ExamRunnerPage } from './pages/ExamRunnerPage';
 import { GroupLibraryPage } from './pages/GroupLibraryPage';
 import { LearningPathsPage } from './pages/LearningPathsPage';
 import { LoginPage } from './pages/LoginPage';
+import { MonkAiPage } from './pages/MonkAiPage';
 import { ParentViewPage } from './pages/ParentViewPage';
 import { PlannersPage } from './pages/PlannersPage';
 import { PrincipalDashboard } from './pages/PrincipalDashboard';
@@ -27,14 +27,17 @@ import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
 import { SkillTestPage } from './pages/SkillTestPage';
 import { StudentHomePage } from './pages/StudentHomePage';
+import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
 import { TeacherExamsPage } from './pages/TeacherExamsPage';
+import { TimetablePage } from './pages/TimetablePage';
+import { TutoringPage } from './pages/TutoringPage';
 import type { UserRole } from './shared/types';
 
 const CampusLoadingScreen: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center bg-[var(--surface-canvas)] px-4">
     <div className="classory-card px-6 py-5 flex items-center gap-3.5 animate-classory-enter">
       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--teal-surface)] text-[var(--teal-ink)]">
-        <GraduationCap className="h-5 w-5" />
+        <BookOpen className="h-5 w-5" />
       </div>
       <div>
         <div className="text-sm font-bold text-[var(--ink)]">Opening school workspace</div>
@@ -49,7 +52,7 @@ const RoleHome: React.FC = () => {
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'student') return <StudentHomePage />;
   if (user.role === 'parent') return <ParentViewPage />;
-  if (user.role === 'teacher') return <TeacherExamsPage />;
+  if (user.role === 'teacher') return <TeacherDashboardPage />;
   return <PrincipalDashboard />;
 };
 
@@ -122,8 +125,21 @@ export default function App() {
               <Route path="drive" element={<DrivePage />} />
               <Route path="codeloop" element={<CodeLoopPage />} />
               <Route path="coming-next" element={<ComingNextPage />} />
-              <Route path="clay" element={<ClayAiPage />} />
+              <Route path="monk-ai" element={<MonkAiPage />} />
+              <Route path="clay" element={<Navigate to="/app/monk-ai" replace />} />
+              <Route path="timetable" element={<TimetablePage />} />
               <Route path="exams" element={<RoleExamsRoute />} />
+              <Route path="space/question-bank" element={<QuestionBankPage />} />
+              <Route path="space/drive" element={<DrivePage />} />
+              <Route
+                path="space/tutoring"
+                element={
+                  <RequireRole roles={['teacher', 'principal', 'correspondent']}>
+                    <TutoringPage />
+                  </RequireRole>
+                }
+              />
+              <Route path="space/analytics" element={<AnalyticsPage />} />
               <Route
                 path="proctoring"
                 element={
@@ -140,22 +156,8 @@ export default function App() {
                   </RequireRole>
                 }
               />
-              <Route
-                path="question-bank"
-                element={
-                  <RequireRole roles={['teacher', 'principal', 'correspondent']}>
-                    <QuestionBankPage />
-                  </RequireRole>
-                }
-              />
-              <Route
-                path="analytics"
-                element={
-                  <RequireRole roles={['teacher', 'principal', 'correspondent']}>
-                    <AnalyticsPage />
-                  </RequireRole>
-                }
-              />
+              <Route path="question-bank" element={<QuestionBankPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
               <Route
                 path="directory"
                 element={

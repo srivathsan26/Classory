@@ -4,6 +4,7 @@ import { db } from '../src/db/index.ts';
 import {
   auditLogs,
   classroomPosts,
+  classroomSections,
   clayMessages,
   courseProgress,
   courses,
@@ -17,11 +18,16 @@ import {
   studentAlerts,
   tenants,
   tests,
+  timetableEntries,
+  tutoringSessions,
   users,
 } from '../src/db/schema.ts';
 import { computeCourseCompletion } from '../src/shared/scoring.ts';
+import { TIMETABLE_WEEKDAYS } from '../src/shared/timetableUtils.ts';
+import { buildGradeSectionClassrooms } from '../src/shared/workspaceRoles.ts';
 import type {
   ClassroomPost,
+  ClassroomSectionRecord,
   ClayMessage,
   CourseChapter,
   CourseItem,
@@ -41,8 +47,12 @@ import type {
   PrincipalOverviewData,
   QuestionBankItem,
   QuestionType,
+  StudentAnalyticsData,
   StudentStandingOverview,
+  TeacherDashboardData,
   TenantBranding,
+  TimetableEntry,
+  TutoringSession,
   UserProfile,
   UserRole,
 } from '../src/shared/types.ts';
@@ -89,6 +99,15 @@ export function mapTenantRow(row: typeof tenants.$inferSelect): TenantBranding {
 }
 
 export function mapUserRow(row: typeof users.$inferSelect): UserProfile {
+  let assignedClasses: string[] = [];
+  try {
+    const parsed = JSON.parse(row.assignedClassesJson || '[]');
+    if (Array.isArray(parsed)) {
+      assignedClasses = parsed.map(String).filter(Boolean);
+    }
+  } catch {
+    assignedClasses = [];
+  }
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -100,6 +119,7 @@ export function mapUserRow(row: typeof users.$inferSelect): UserProfile {
     streakDays: Number(row.streakDays ?? 0),
     linkedStudentId: row.linkedStudentId ?? undefined,
     emailVerified: Boolean(row.emailVerified),
+    assignedClasses,
   };
 }
 
@@ -412,7 +432,7 @@ export async function getParentOverview(tenantId: string, user: UserProfile): Pr
         { day: 'Sat', minutes: 55 },
         { day: 'Sun', minutes: 18 },
       ],
-      recentNote: 'Completed Chemical Reactions daily practice and revised decomposition equations with Clay AI.',
+      recentNote: 'Completed Chemical Reactions daily practice and revised decomposition equations with Monk AI.',
     };
   } catch (error) {
     console.error('Database query failed in getParentOverview:', error);
@@ -671,14 +691,14 @@ export async function getClayMessages(tenantId: string, userId: string): Promise
       .orderBy(asc(clayMessages.createdAt), asc(clayMessages.id));
     return rows.map((row) => ({
       id: row.id,
-      role: row.role as 'student' | 'clay',
+      role: (row.role as ClayMessage['role']) || 'student',
       text: row.text,
       sourceLesson: row.sourceLesson ?? undefined,
       createdAt: row.createdAt,
     }));
   } catch (error) {
     console.error('Database query failed in getClayMessages:', error);
-    throw new Error('Failed to load Clay AI messages.', { cause: error });
+    throw new Error('Failed to load Monk AI messages.', { cause: error });
   }
 }
 
@@ -721,25 +741,32 @@ export async function getExamAttemptsForTenant(tenantId: string, userId?: string
           .where(eq(examAttempts.tenantId, tenantId))
           .orderBy(desc(examAttempts.submittedAt));
 
-    return rows.map((row) => ({
-      id: row.id,
-      testId: row.testId,
-      testTitle: row.testTitle,
-      userId: row.userId,
-      studentName: row.studentName,
-      score: row.score,
-      maxScore: row.maxScore,
-      percentage: row.percentage,
-      correctCount: row.correctCount,
-      wrongCount: row.wrongCount,
-      tabSwitches: row.tabSwitches,
-      sectionScores: JSON.parse(row.sectionScoresJson || '[]') as Array<{
-        sectionTitle: string;
-        earned: number;
-        total: number;
-      }>,
-      submittedAt: row.submittedAt,
-    }));
+    return rows.map((row) => {
+      let parsedSectionScores: Array<{ sectionTitle: string; earned: number; total: number }> = [];
+      try {
+        const raw = JSON.parse(row.sectionScoresJson || '[]');
+        if (Array.isArray(raw)) {
+          parsedSectionScores = raw;
+        }
+      } catch {
+        parsedSectionScores = [];
+      }
+      return {
+        id: row.id,
+        testId: row.testId,
+        testTitle: row.testTitle,
+        userId: row.userId,
+        studentName: row.studentName,
+        score: row.score,
+        maxScore: row.maxScore,
+        percentage: row.percentage,
+        correctCount: row.correctCount,
+        wrongCount: row.wrongCount,
+        tabSwitches: row.tabSwitches,
+        sectionScores: parsedSectionScores,
+        submittedAt: row.submittedAt,
+      };
+    });
   } catch (error) {
     console.error('Database query failed in getExamAttemptsForTenant:', error);
     throw new Error('Failed to load exam attempts.', { cause: error });
@@ -1031,3 +1058,209 @@ export async function getDeepAnalytics(tenantId: string): Promise<DeepAnalyticsD
     throw new Error('Failed to load analytics.', { cause: error });
   }
 }
+
+export async function getTimetableEntriesForUser(
+  tenantId: string,
+  user: Pick<UserProfile, 'id' | 'role' | 'classLabel'>
+): Promise<TimetableEntry[]> {
+  const rows = await db
+    .select()
+    .from(timetableEntries)
+    .where(eq(timetableEntries.tenantId, tenantId));
+
+  const dayRank = new Map<string, number>(TIMETABLE_WEEKDAYS.map((d, i) => [d, i]));
+  const visible = rows.filter((r) => {
+    if (r.userId === user.id) return true;
+    if (r.userId === 'school') {
+      if (user.role !== 'student') return true;
+      return !r.classLabel || !user.classLabel || r.classLabel.toLowerCase() === user.classLabel.toLowerCase();
+    }
+    return false;
+  });
+
+  visible.sort(
+    (a, b) =>
+      (dayRank.get(a.weekday) ?? 99) - (dayRank.get(b.weekday) ?? 99) ||
+      a.periodNumber - b.periodNumber ||
+      a.startTime.localeCompare(b.startTime)
+  );
+
+  return visible.map((r) => ({
+    id: r.id,
+    tenantId: r.tenantId,
+    userId: r.userId,
+    classLabel: r.classLabel,
+    weekday: r.weekday,
+    periodNumber: r.periodNumber,
+    startTime: r.startTime,
+    endTime: r.endTime,
+    subject: r.subject,
+    teacherName: r.teacherName,
+    room: r.room,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }));
+}
+
+export async function getTutoringSessionsForTenant(tenantId: string): Promise<TutoringSession[]> {
+  const rows = await db
+    .select()
+    .from(tutoringSessions)
+    .where(eq(tutoringSessions.tenantId, tenantId))
+    .orderBy(desc(tutoringSessions.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    tenantId: r.tenantId,
+    studentId: r.studentId,
+    studentName: r.studentName,
+    teacherId: r.teacherId,
+    teacherName: r.teacherName,
+    classLabel: r.classLabel,
+    subject: r.subject,
+    topic: r.topic,
+    scheduledFor: r.scheduledFor,
+    status: (['scheduled', 'completed', 'cancelled'].includes(r.status) ? r.status : 'scheduled') as
+      | 'scheduled'
+      | 'completed'
+      | 'cancelled',
+    notes: r.notes,
+    aiStudyPlan: r.aiStudyPlan,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }));
+}
+
+export async function getClassroomSectionsForTenant(tenantId: string): Promise<ClassroomSectionRecord[]> {
+  const rows = await db
+    .select()
+    .from(classroomSections)
+    .where(eq(classroomSections.tenantId, tenantId))
+    .orderBy(asc(classroomSections.gradeLabel), asc(classroomSections.sectionLabel));
+
+  return rows.map((r) => ({
+    id: r.id,
+    tenantId: r.tenantId,
+    gradeLabel: r.gradeLabel,
+    sectionLabel: r.sectionLabel,
+    classLabel: r.classLabel,
+    subjectFocus: r.subjectFocus,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+  }));
+}
+
+export async function getStudentAnalytics(tenantId: string, user: UserProfile): Promise<StudentAnalyticsData> {
+  const [myAttempts, myPractices, myCourses] = await Promise.all([
+    getExamAttemptsForTenant(tenantId, user.id),
+    db
+      .select()
+      .from(practiceCompletions)
+      .where(and(eq(practiceCompletions.tenantId, tenantId), eq(practiceCompletions.userId, user.id)))
+      .orderBy(desc(practiceCompletions.createdAt))
+      .limit(30),
+    getCoursesForTenantUser(tenantId, user.id),
+  ]);
+
+  const avgExamPercent =
+    myAttempts.length > 0
+      ? Math.round(myAttempts.reduce((sum, a) => sum + a.percentage, 0) / myAttempts.length)
+      : 0;
+
+  const practiceHistory = myPractices.map((p) => ({
+    id: p.id,
+    practiceDate: p.practiceDate,
+    chapter: p.chapter,
+    score: p.score,
+    total: p.total,
+    percentage: p.total > 0 ? Math.round((p.score / p.total) * 100) : 0,
+  }));
+
+  const avgPracticePercent =
+    practiceHistory.length > 0
+      ? Math.round(practiceHistory.reduce((sum, p) => sum + p.percentage, 0) / practiceHistory.length)
+      : 0;
+
+  const courseProgressList = myCourses.map((c) => ({
+    courseId: c.id,
+    title: c.title,
+    subject: c.subject,
+    progressPercent: c.progressPercent,
+    completedChapters: c.completedChapterIds.length,
+    totalChapters: c.chapters.length,
+    certificateIssuedAt: c.certificateIssuedAt,
+  }));
+
+  const coursesCompleted = courseProgressList.filter((c) => c.progressPercent >= 100).length;
+  const avgCourseProgress =
+    courseProgressList.length > 0
+      ? Math.round(courseProgressList.reduce((sum, c) => sum + c.progressPercent, 0) / courseProgressList.length)
+      : 0;
+
+  return {
+    studentName: user.name,
+    classLabel: user.classLabel,
+    streakDays: user.streakDays,
+    summary: {
+      avgExamPercent,
+      examsCompleted: myAttempts.length,
+      practiceSessions: practiceHistory.length,
+      avgPracticePercent,
+      coursesCompleted,
+      avgCourseProgress,
+    },
+    recentExamAttempts: myAttempts,
+    practiceHistory,
+    courseProgress: courseProgressList,
+  };
+}
+
+export async function getTeacherDashboardData(tenantId: string, user: UserProfile): Promise<TeacherDashboardData> {
+  const [testsList, deepAnalytics, tutoringList, posts, students, customSections] = await Promise.all([
+    getTestsForTenant(tenantId),
+    getDeepAnalytics(tenantId),
+    getTutoringSessionsForTenant(tenantId),
+    getClassroomPosts(tenantId),
+    getStudentsForTenant(tenantId),
+    getClassroomSectionsForTenant(tenantId),
+  ]);
+
+  const sections = buildGradeSectionClassrooms({
+    role: user.role,
+    userName: user.name,
+    userClassLabel: user.classLabel || '',
+    assignedClasses: user.assignedClasses,
+    customSections: customSections.map((s) => ({
+      id: s.id,
+      gradeLabel: s.gradeLabel,
+      sectionLabel: s.sectionLabel,
+      displayName: s.classLabel,
+      subjectFocus: s.subjectFocus,
+      teacherName: s.createdBy,
+    })),
+    tenantStudents: students,
+    posts,
+    tests: testsList,
+  });
+
+  const publishedTests = testsList.filter((t) => t.published);
+  const pendingTutoring = tutoringList.filter((s) => s.status === 'scheduled');
+
+  return {
+    teacherName: user.name,
+    assignedClasses: user.assignedClasses && user.assignedClasses.length > 0
+      ? user.assignedClasses
+      : sections.map((s) => s.displayName),
+    stats: {
+      sectionsCount: sections.length,
+      publishedExamsCount: publishedTests.length,
+      earlyWarningCount: deepAnalytics.earlyWarningList.length,
+      pendingTutoringCount: pendingTutoring.length,
+    },
+    upcomingTests: publishedTests.slice(0, 5),
+    earlyWarningStudents: deepAnalytics.earlyWarningList.slice(0, 5),
+    tutoringSessions: tutoringList.slice(0, 6),
+    recentPosts: posts.slice(0, 5),
+  };
+}
+

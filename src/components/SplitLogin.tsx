@@ -289,7 +289,7 @@ export const SplitLogin: React.FC<SplitLoginProps> = ({
             </p>
             <p className="mt-6 text-base font-semibold">Your school. Your domain. Your rules.</p>
             <ul className="mt-5 space-y-2.5 text-sm text-white/85">
-              <li className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">Clay AI tutor for every student</li>
+              <li className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">Monk AI tutor for every student</li>
               <li className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">Tests checked automatically, reviewed by teachers</li>
               <li className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">Weekly progress for every class</li>
             </ul>

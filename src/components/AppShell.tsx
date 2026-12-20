@@ -5,21 +5,17 @@ import {
   Award,
   BarChart3,
   Bell,
+  BookOpen,
   Bot,
-  Building2,
   Calendar,
+  CalendarDays,
   ClipboardCheck,
   Code2,
   Compass,
   FileCheck2,
   FolderOpen,
-  GraduationCap,
-  HardDrive,
   Headset,
-  HelpCircle,
   Layers,
-  LayoutDashboard,
-  LifeBuoy,
   LogOut,
   MailCheck,
   Menu,
@@ -27,20 +23,18 @@ import {
   Network,
   Package,
   Palette,
+  Pencil,
   Route as RouteIcon,
   Shield,
-  ShieldOff,
-  Sparkles,
   Sun,
   User as UserIcon,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { AppNotificationItem } from '../shared/types';
-import { BrandMark, ClassoryLogo, ManagingWorkspacePill } from './BrandMark';
+import { ClassoryLogo, ManagingWorkspacePill } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { WorkspaceTrialBanner } from './WorkspaceTrialBanner';
 
@@ -49,9 +43,14 @@ interface NavItemConfig {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   end?: boolean;
-  show: boolean;
+  aliases?: string[];
   badge?: string;
   badgeStyle?: string;
+}
+
+interface NavGroupConfig {
+  heading?: string;
+  items: NavItemConfig[];
 }
 
 export const AppShell: React.FC = () => {
@@ -73,61 +72,107 @@ export const AppShell: React.FC = () => {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const notifMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const isStaff = user?.role === 'principal' || user?.role === 'correspondent' || user?.role === 'teacher';
   const isAdmin = user?.role === 'principal' || user?.role === 'correspondent';
-  const nonParent = user?.role !== 'parent';
+  const isTeacher = user?.role === 'teacher';
+  const isStudent = user?.role === 'student';
 
-  /**
-   * Reference navigation structure directly from Classory screen recording (step_781_media_0.jpg):
-   * 1. Dashboard
-   * 2. Support
-   * 3. Organization
-   * 4. Brand Studio
-   * 5. Question Bank
-   * 6. Drive
-   * 7. Courses
-   * 8. Exam Manager
-   * 9. Skill Test
-   * 10. CodeLoop (with cyan UPGRADE badge)
-   * 11. Classroom
-   * 12. Clay AI
-   * 13. Learning Path
-   * 14. Analytics
-   * 15. Planners
-   */
-  const navItems: NavItemConfig[] = useMemo(() => {
+  const navGroups: NavGroupConfig[] = useMemo(() => {
+    const upgradeBadge = {
+      badge: 'UPGRADE',
+      badgeStyle:
+        'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+    };
+
+    if (user?.role === 'parent') {
+      return [
+        {
+          items: [
+            { to: '/app', label: 'Dashboard', icon: Compass, end: true },
+            { to: '/app/classrooms', label: 'Classrooms', icon: BookOpen },
+            { to: '#support', label: 'Support', icon: Headset },
+          ],
+        },
+      ];
+    }
+
+    if (isStudent) {
+      return [
+        {
+          items: [
+            { to: '/app', label: 'Dashboard', icon: Compass, end: true },
+            { to: '/app/classrooms', label: 'Classrooms', icon: BookOpen },
+            { to: '/app/monk-ai', label: 'Monk AI', icon: Bot, aliases: ['/app/clay'] },
+            { to: '/app/exams', label: 'Exams', icon: FileCheck2 },
+            { to: '/app/timetable', label: 'Timetable', icon: CalendarDays },
+          ],
+        },
+        {
+          heading: 'Space',
+          items: [
+            { to: '/app/space/question-bank', label: 'Question Bank', icon: Layers, aliases: ['/app/question-bank'] },
+            { to: '/app/space/drive', label: 'Drive', icon: FolderOpen, aliases: ['/app/drive'] },
+            { to: '/app/space/analytics', label: 'Analytics', icon: BarChart3, aliases: ['/app/analytics'] },
+          ],
+        },
+        {
+          heading: 'Explore',
+          items: [
+            { to: '/app/courses', label: 'Courses', icon: Award },
+            { to: '/app/skill-test', label: 'Skill Test', icon: ClipboardCheck },
+            { to: '/app/codeloop', label: 'CodeLoop', icon: Code2, ...upgradeBadge },
+            { to: '/app/learning-paths', label: 'Learning Path', icon: RouteIcon },
+            { to: '/app/planners', label: 'Planners', icon: Calendar },
+            { to: '#support', label: 'Support', icon: Headset },
+          ],
+        },
+      ];
+    }
+
+    // Teacher, Principal, or Correspondent
     return [
-      { to: '/app', label: 'Dashboard', icon: Compass, end: true, show: true },
-      { to: '#support', label: 'Support', icon: Headset, show: true },
-      { to: '/app/directory', label: 'Organization', icon: Network, show: Boolean(isStaff) },
-      { to: '/app/branding', label: 'Brand Studio', icon: Palette, show: Boolean(isAdmin) },
-      { to: '/app/question-bank', label: 'Question Bank', icon: Layers, show: Boolean(isStaff) },
-      { to: '/app/drive', label: 'Drive', icon: FolderOpen, show: nonParent },
-      { to: '/app/courses', label: 'Courses', icon: Award, show: nonParent },
-      { to: '/app/exams', label: isStaff ? 'Exam Manager' : 'Exams', icon: FileCheck2, show: nonParent },
-      { to: '/app/skill-test', label: 'Skill Test', icon: ClipboardCheck, show: nonParent },
       {
-        to: '/app/codeloop',
-        label: 'CodeLoop',
-        icon: Code2,
-        show: nonParent,
-        badge: 'UPGRADE',
-        badgeStyle: 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+        items: [
+          { to: '/app', label: 'Dashboard', icon: Compass, end: true },
+          { to: '/app/classrooms', label: 'Classroom', icon: Pencil },
+          { to: '/app/monk-ai', label: 'Monk AI', icon: Bot, aliases: ['/app/clay'] },
+          { to: '/app/exams', label: isTeacher ? 'Exams' : 'Exam Manager', icon: FileCheck2 },
+        ],
       },
-      { to: '/app/classrooms', label: 'Classroom', icon: GraduationCap, show: true },
-      { to: '/app/clay', label: 'Clay AI', icon: Bot, show: nonParent },
-      { to: '/app/learning-paths', label: 'Learning Path', icon: RouteIcon, show: nonParent },
-      { to: '/app/analytics', label: 'Analytics', icon: BarChart3, show: Boolean(isStaff) },
-      { to: '/app/planners', label: 'Planners', icon: Calendar, show: nonParent },
-    ].filter((item) => item.show);
-  }, [user?.role, isStaff, isAdmin, nonParent]);
+      {
+        heading: 'Space',
+        items: [
+          { to: '/app/space/question-bank', label: 'Question Bank', icon: Layers, aliases: ['/app/question-bank'] },
+          { to: '/app/space/drive', label: 'Drive', icon: FolderOpen, aliases: ['/app/drive'] },
+          { to: '/app/space/tutoring', label: 'Tutoring', icon: Users, aliases: ['/app/tutoring'] },
+          { to: '/app/space/analytics', label: 'Analytics', icon: BarChart3, aliases: ['/app/analytics'] },
+        ],
+      },
+      {
+        heading: 'Workspace',
+        items: [
+          { to: '/app/timetable', label: 'Timetable', icon: CalendarDays },
+          { to: '/app/courses', label: 'Courses', icon: Award },
+          { to: '/app/skill-test', label: 'Skill Test', icon: ClipboardCheck },
+          { to: '/app/codeloop', label: 'CodeLoop', icon: Code2, ...upgradeBadge },
+          { to: '/app/learning-paths', label: 'Learning Path', icon: RouteIcon },
+          { to: '/app/planners', label: 'Planners', icon: Calendar },
+          { to: '/app/directory', label: 'Organization', icon: Network },
+          ...(isAdmin ? [{ to: '/app/branding', label: 'Brand Studio', icon: Palette }] : []),
+          { to: '#support', label: 'Support', icon: Headset },
+        ],
+      },
+    ];
+  }, [user?.role, isAdmin, isTeacher, isStudent]);
 
   const isItemActive = (item: NavItemConfig): boolean => {
     if (item.to === '#support') return false;
     if (item.end) {
       return location.pathname === item.to;
     }
-    return location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+    const candidates = [item.to, ...(item.aliases ?? [])];
+    return candidates.some(
+      (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)
+    );
   };
 
   useEffect(() => {
@@ -229,71 +274,71 @@ export const AppShell: React.FC = () => {
           </Link>
         </div>
 
-        {/* Flat Primary Navigation List */}
-        <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1" aria-label="Classory navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = isItemActive(item);
+        {/* Role-Specific Navigation List with Space Group */}
+        <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4" aria-label="Classory navigation">
+          {navGroups.map((group, groupIdx) => (
+            <div key={group.heading ?? `group-${groupIdx}`} className="space-y-1">
+              {group.heading && (
+                <div className="px-3.5 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {group.heading}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
 
-            if (item.to === '#support') {
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => setSupportModalOpen(true)}
-                  className="w-full classory-btn group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-4.5 w-4.5 shrink-0 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-colors" />
-                    <span className="truncate">{item.label}</span>
-                  </div>
-                </button>
-              );
-            }
-
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => {
-                  const currentActive = item.end ? isActive : isItemActive(item);
-                  return `classory-btn group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
-                    currentActive
-                      ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white'
-                  }`;
-                }}
-              >
-                {({ isActive }) => {
-                  const currentActive = item.end ? isActive : isItemActive(item);
+                if (item.to === '#support') {
                   return (
-                    <>
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setSupportModalOpen(true)}
+                      className="w-full classory-btn group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
+                    >
                       <div className="flex items-center gap-3 min-w-0">
-                        <Icon
-                          className={`h-4.5 w-4.5 shrink-0 transition-colors ${
-                            currentActive
-                              ? 'text-[#1B6D63] dark:text-[#5EEAD4]'
-                              : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
-                          }`}
-                        />
+                        <Icon className="h-4.5 w-4.5 shrink-0 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-colors" />
                         <span className="truncate">{item.label}</span>
                       </div>
-                      {item.badge && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0 ${
-                            item.badgeStyle || 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </>
+                    </button>
                   );
-                }}
-              </NavLink>
-            );
-          })}
+                }
+
+                const currentActive = isItemActive(item);
+                const isPrimaryTopNav = groupIdx === 0;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={`${isPrimaryTopNav ? 'classory-nav-rise' : 'classory-btn'} group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
+                      currentActive
+                        ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-emerald-950/30 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`h-4.5 w-4.5 shrink-0 transition-colors ${
+                          currentActive
+                            ? 'text-[#1B6D63] dark:text-[#5EEAD4]'
+                            : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                    {item.badge && (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0 ${
+                          item.badgeStyle || 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Sidebar Footer: PWA + Profile link */}
@@ -378,40 +423,57 @@ export const AppShell: React.FC = () => {
             <div className="mb-4">
               <ManagingWorkspacePill tenant={tenant} />
             </div>
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = isItemActive(item);
-                return (
-                  <Link
-                    key={item.label}
-                    to={item.to === '#support' ? '#' : item.to}
-                    onClick={() => {
-                      setMobileDrawerOpen(false);
-                      if (item.to === '#support') setSupportModalOpen(true);
-                    }}
-                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium ${
-                      active
-                        ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon className="h-4.5 w-4.5" />
-                      <span>{item.label}</span>
+            <nav className="space-y-4">
+              {navGroups.map((group, groupIdx) => (
+                <div key={group.heading ?? `mob-group-${groupIdx}`} className="space-y-1">
+                  {group.heading && (
+                    <div className="px-3.5 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      {group.heading}
                     </div>
-                    {item.badge && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">
-                        {item.badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
+                  )}
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = isItemActive(item);
+                    return (
+                      <Link
+                        key={item.label}
+                        to={item.to === '#support' ? '#' : item.to}
+                        onClick={() => {
+                          setMobileDrawerOpen(false);
+                          if (item.to === '#support') setSupportModalOpen(true);
+                        }}
+                        className={`classory-btn flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                          active
+                            ? 'bg-[#E0F2EE] text-[#1B6D63] font-semibold dark:bg-[#15342F] dark:text-[#5EEAD4]'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <Icon className="h-4.5 w-4.5" />
+                          <span>{item.label}</span>
+                        </div>
+                        {item.badge && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">
+                            {item.badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
 
             <div className="mt-6 pt-4 border-t border-slate-200 dark:border-emerald-950/60 space-y-3">
-              <div className="flex items-center justify-between">
+              <Link
+                to="/app/profile"
+                onClick={() => setMobileDrawerOpen(false)}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-emerald-950/30"
+              >
+                <UserIcon className="h-4 w-4 text-slate-400" />
+                <span>Profile &amp; Security</span>
+              </Link>
+              <div className="flex items-center justify-between px-1">
                 <div>
                   <div className="text-sm font-semibold">{user.name}</div>
                   <div className="text-xs text-slate-500 capitalize">
@@ -421,7 +483,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="classory-btn text-xs font-semibold text-rose-600 px-3 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50"
+                  className="classory-btn text-xs font-semibold text-rose-600 px-3 py-2 rounded-lg border border-rose-200 hover:bg-rose-50 cursor-pointer"
                 >
                   Sign out
                 </button>
