@@ -600,10 +600,10 @@ export const ExamRunnerPage: React.FC = () => {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow text-[var(--teal-ink)]">Assessments &amp; Practice</p>
+          <p className="eyebrow text-[var(--teal-ink)]">Teacher-Assigned Assessments</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Exams</h1>
           <p className="mt-1 text-sm text-[var(--grey-text)]">
-            Generate self-study Tests or Daily Quizzes with Monk AI, or attempt scheduled exams assigned by your teachers.
+            Scheduled, timed tests assigned by your teachers — distinct from daily chapter quizzes.
           </p>
         </div>
         <Link
@@ -613,62 +613,6 @@ export const ExamRunnerPage: React.FC = () => {
           Daily quizzes in Classrooms →
         </Link>
       </div>
-
-      {/* Student Quick Actions matching Exams wireframe: 1. AI Test Generator & 2. Build Exam -> Test / Daily Quiz */}
-      {!isStaff && (
-        <section aria-labelledby="student-exam-tools-heading" className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <h2 id="student-exam-tools-heading" className="sr-only">
-            Exam and Quiz Generators
-          </h2>
-          <div className="classory-card classory-card-interactive p-5 space-y-3">
-            <div>
-              <div className="text-xs font-bold text-[var(--teal-ink)]">1. AI Test Generator</div>
-              <div className="mt-1 text-base font-bold text-[var(--ink)]">Generate from notes &amp; Drive</div>
-              <p className="mt-1 text-xs text-[var(--grey-text)]">
-                Choose full practice Test or a quick Daily Quiz powered by Monk AI.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to="/app/monk-ai?mode=assignment_work&topic=Practice%20Test"
-                className="classory-btn rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white"
-              >
-                Test
-              </Link>
-              <Link
-                to="/app/monk-ai?mode=daily_quiz"
-                className="classory-btn rounded-xl border border-[var(--teal-500)] bg-[var(--teal-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--teal-ink)]"
-              >
-                Daily Quiz
-              </Link>
-            </div>
-          </div>
-
-          <div className="classory-card classory-card-interactive p-5 space-y-3">
-            <div>
-              <div className="text-xs font-bold text-[var(--teal-ink)]">2. Build Exam</div>
-              <div className="mt-1 text-base font-bold text-[var(--ink)]">Self-study paper or Daily Quiz</div>
-              <p className="mt-1 text-xs text-[var(--grey-text)]">
-                Practise curated Question Bank sets or run today’s streak quiz.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to="/app/space/question-bank"
-                className="classory-btn rounded-xl bg-[var(--teal-900)] px-3.5 py-2 text-xs font-semibold text-white"
-              >
-                Test
-              </Link>
-              <Link
-                to="/app?practice=1"
-                className="classory-btn rounded-xl border border-[var(--teal-500)] bg-[var(--teal-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--teal-ink)]"
-              >
-                Daily Quiz
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Phase 3E Explicit Student Proctoring Consent Gate */}
       {pendingProctorExam && (

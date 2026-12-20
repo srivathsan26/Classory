@@ -3219,14 +3219,16 @@ app.get('/api/exams', requireAuth, async (req: AuthenticatedRequest, res: Respon
 
     const sanitizedTests =
       user.role === 'student'
-        ? allTests.map((t) => ({
-            ...t,
-            questions: t.questions.map((q) => ({
-              ...q,
-              correctAnswer: '',
-              explanation: '',
-            })),
-          }))
+        ? allTests
+            .filter((t) => t.published)
+            .map((t) => ({
+              ...t,
+              questions: t.questions.map((q) => ({
+                ...q,
+                correctAnswer: '',
+                explanation: '',
+              })),
+            }))
         : allTests;
 
     res.json({ exams: sanitizedTests, attempts });
