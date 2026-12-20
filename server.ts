@@ -200,6 +200,12 @@ import { computeCourseAnalytics, computeSecuritySentinelScore } from './src/shar
 import { parseTimetableCsv, validateTimetableEntryInput } from './src/shared/timetableUtils.ts';
 import { buildGradeSectionClassrooms, projectClassPerformanceRows } from './src/shared/workspaceRoles.ts';
 import {
+  buildExamReview,
+  canStudentAccessExam,
+  canStudentViewAnswerKeys,
+  sanitizeExamForStudent,
+} from './src/shared/examAccess.ts';
+import {
   canActorAssignRole,
   defaultClassLabelForRole,
   deriveShortName,
@@ -2181,7 +2187,11 @@ app.get('/api/student/home', requireAuth, async (req: AuthenticatedRequest, res:
     const announcements = posts
       .filter((p) => p.kind === 'announcement')
       .slice(0, 5);
-    const nextExam = tenantTests.find((t) => t.published) ?? tenantTests[0];
+    const visibleExams =
+      user.role === 'student'
+        ? tenantTests.filter((t) => canStudentAccessExam(t, user.classLabel))
+        : tenantTests;
+    const nextExam = visibleExams.find((t) => t.published) ?? visibleExams[0];
 
     res.json({
       studentName: user.name,
@@ -2787,15 +2797,20 @@ app.delete(
 );
 
 // AI Test Generator & Published Tests
-app.get('/api/teacher/tests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const allTests = await getTestsForTenant(req.authUser!.tenantId);
-    res.json({ tests: allTests });
-  } catch (err) {
-    reportError(err, req);
-    res.status(500).json({ error: 'Failed to load tests.' });
+app.get(
+  '/api/teacher/tests',
+  requireAuth,
+  requireRole('teacher', 'principal', 'correspondent'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const allTests = await getTestsForTenant(req.authUser!.tenantId);
+      res.json({ tests: allTests });
+    } catch (err) {
+      reportError(err, req);
+      res.status(500).json({ error: 'Failed to load tests.' });
+    }
   }
-});
+);
 
 app.post(
   '/api/teacher/tests/generate',
@@ -3093,7 +3108,10 @@ app.get('/api/classrooms', requireAuth, async (req: AuthenticatedRequest, res: R
       })),
       tenantStudents: students,
       posts,
-      tests: tenantTests,
+      tests:
+        user.role === 'student'
+          ? tenantTests.filter((t) => canStudentAccessExam(t, user.classLabel))
+          : tenantTests,
     });
 
     res.json({
@@ -3220,15 +3238,8 @@ app.get('/api/exams', requireAuth, async (req: AuthenticatedRequest, res: Respon
     const sanitizedTests =
       user.role === 'student'
         ? allTests
-            .filter((t) => t.published)
-            .map((t) => ({
-              ...t,
-              questions: t.questions.map((q) => ({
-                ...q,
-                correctAnswer: '',
-                explanation: '',
-              })),
-            }))
+            .filter((t) => canStudentAccessExam(t, user.classLabel))
+            .map((t) => sanitizeExamForStudent(t))
         : allTests;
 
     res.json({ exams: sanitizedTests, attempts });
@@ -3327,6 +3338,16 @@ app.get('/api/exams/:id/draft', requireAuth, async (req: AuthenticatedRequest, r
   try {
     const user = req.authUser!;
     const examId = String(req.params.id);
+    const exam = await getTestByIdForTenant(user.tenantId, examId);
+    if (!exam) {
+      res.status(404).json({ error: 'Exam not found in your school.' });
+      return;
+    }
+    if (user.role === 'student' && !canStudentAccessExam(exam, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
+      return;
+    }
+
     const draftId = `draft_${examId}_${user.id}`;
     const rows = await db
       .select()
@@ -3366,6 +3387,10 @@ app.put('/api/exams/:id/draft', requireAuth, async (req: AuthenticatedRequest, r
 
     if (!examExists) {
       res.status(404).json({ error: 'Exam not found in your school.' });
+      return;
+    }
+    if (user.role === 'student' && !canStudentAccessExam(examExists, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
       return;
     }
 
@@ -3414,6 +3439,11 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       res.status(404).json({ error: 'Exam not found in your school.' });
       return;
     }
+    if (user.role === 'student' && !canStudentAccessExam(exam, user.classLabel)) {
+      res.status(403).json({ error: 'You do not have access to this exam.' });
+      return;
+    }
+    const includeAnswerKeys = user.role !== 'student' || canStudentViewAnswerKeys(exam);
 
     const idempotencyKey = parsed.idempotencyKey?.trim() || '';
     if (idempotencyKey) {
@@ -3433,17 +3463,7 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       if (existingAttRows[0]) {
         const prev = existingAttRows[0];
         const prevAnswers = JSON.parse(prev.answersJson || '{}') as Record<string, string>;
-        const review = exam.questions.map((q) => {
-          const given = (prevAnswers[q.id] ?? '').trim();
-          return {
-            questionId: q.id,
-            prompt: q.prompt,
-            givenAnswer: given,
-            correctAnswer: q.correctAnswer,
-            isCorrect: Boolean(given) && given.toLowerCase() === q.correctAnswer.trim().toLowerCase(),
-            explanation: q.explanation,
-          };
-        });
+        const review = buildExamReview(exam.questions, prevAnswers, includeAnswerKeys);
         const attempts = await getExamAttemptsForTenant(user.tenantId, user.role === 'student' ? user.id : undefined);
         let parsedSectionScores: Array<{ sectionTitle: string; earned: number; total: number }> = [];
         try {
@@ -3532,17 +3552,7 @@ app.post('/api/exams/:id/submit', requireAuth, async (req: AuthenticatedRequest,
       getExamAttemptsForTenant(user.tenantId, user.role === 'student' ? user.id : undefined),
     ]);
 
-    const review = exam.questions.map((q) => {
-      const given = (safeAnswers[q.id] ?? '').trim();
-      return {
-        questionId: q.id,
-        prompt: q.prompt,
-        givenAnswer: given,
-        correctAnswer: q.correctAnswer,
-        isCorrect: Boolean(given) && given.toLowerCase() === q.correctAnswer.trim().toLowerCase(),
-        explanation: q.explanation,
-      };
-    });
+    const review = buildExamReview(exam.questions, safeAnswers, includeAnswerKeys);
     res.status(201).json({
       idempotentReplay: false,
       attempt: {
@@ -4752,6 +4762,9 @@ app.get('/api/planners', requireAuth, async (req: AuthenticatedRequest, res: Res
     }));
 
     for (const t of tenantTests) {
+      if (user.role === 'student' && !canStudentAccessExam(t, user.classLabel)) {
+        continue;
+      }
       let startAt = '';
       try {
         const s = JSON.parse(t.settingsJson || '{}') as { startAt?: string };
@@ -5390,15 +5403,17 @@ app.get('/api/notifications', requireAuth, async (req: AuthenticatedRequest, res
         read: readSet.has(`notif_alert_${a.id}`),
         href: '/app/analytics',
       })),
-      ...tenantTests.map((t) => ({
-        id: `notif_test_${t.id}`,
-        kind: 'exam' as const,
-        title: `Exam ready: ${t.title}`,
-        body: `${t.classLabel} · ${t.subject} (${t.durationMinutes} min)`,
-        createdAt: t.createdAt,
-        read: readSet.has(`notif_test_${t.id}`),
-        href: '/app/exams',
-      })),
+      ...tenantTests
+        .filter((t) => user.role !== 'student' || canStudentAccessExam(t, user.classLabel))
+        .map((t) => ({
+          id: `notif_test_${t.id}`,
+          kind: 'exam' as const,
+          title: `Exam ready: ${t.title}`,
+          body: `${t.classLabel} · ${t.subject} (${t.durationMinutes} min)`,
+          createdAt: t.createdAt,
+          read: readSet.has(`notif_test_${t.id}`),
+          href: '/app/exams',
+        })),
       ...upcomingPlanner.map((pl) => ({
         id: `notif_pln_${pl.id}`,
         kind: 'planner' as const,
